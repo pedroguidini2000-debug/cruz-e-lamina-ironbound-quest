@@ -412,14 +412,14 @@ export const ALL_CHARACTERS: CharacterDef[] = [MALIK, SOLDIER, ARCHER, TEMPLAR, 
 /** Bake every frame of a character into one sprite-atlas canvas. */
 export function bakeCharacter(def: CharacterDef) {
   const names = Object.keys(def.anims);
-  const cols = Math.max(...names.map((n) => def.anims[n].frames.length));
+  const cols = Math.max(...names.map((n) => def.anims[n]!.frames.length));
   const canvas = document.createElement("canvas");
   canvas.width = cols * def.size;
   canvas.height = names.length * def.size;
   const ctx = canvas.getContext("2d")!;
   const frames: { name: string; x: number; y: number }[] = [];
   names.forEach((anim, row) => {
-    def.anims[anim].frames.forEach((p, col) => {
+    def.anims[anim]!.frames.forEach((p, col) => {
       const pc = renderFrame(def.look, p, def.size, def.scale);
       pc.blitTo(ctx, col * def.size, row * def.size);
       frames.push({ name: `${anim}_${col}`, x: col * def.size, y: row * def.size });
