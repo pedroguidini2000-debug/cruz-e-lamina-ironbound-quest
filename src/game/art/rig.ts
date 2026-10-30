@@ -13,7 +13,7 @@ export interface Pose {
   dx: number; // horizontal body shift
   head: number; // head tilt
   cape: number; // cape flutter 0..1
-  shieldUp?: boolean;
+  shieldUp?: boolean | undefined;
   bow?: number; // bow draw 0..1
   glow?: boolean; // weapon glow
 }
@@ -318,9 +318,9 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
           const t = i / 8;
           pts.push(at(2 + t * 13, -Math.pow(t, 2) * 3));
         }
-        for (let i = 0; i < pts.length - 1; i++) line(pts[i], pts[i + 1], Math.max(1, Math.round((i < 6 ? 2 : 1.4) * s)), glow);
+        for (let i = 0; i < pts.length - 1; i++) line(pts[i]!, pts[i + 1]!, Math.max(1, Math.round((i < 6 ? 2 : 1.4) * s)), glow);
         for (let i = 1; i < pts.length - 2; i++) {
-          const Q = T(pts[i]);
+          const Q = T(pts[i]!);
           pc.px(Q[0], Q[1] - 1, 0xffffff);
         }
         break;
@@ -370,7 +370,7 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
           const t = i / 8 - 0.5;
           arcPts.push(at(3 * Math.cos(t * Math.PI), t * 16));
         }
-        for (let i = 0; i < 8; i++) line(arcPts[i], arcPts[i + 1], Math.max(1, Math.round(1.5 * s)), 0x6a4024);
+        for (let i = 0; i < 8; i++) line(arcPts[i]!, arcPts[i + 1]!, Math.max(1, Math.round(1.5 * s)), 0x6a4024);
         const pull = at(-draw * 6);
         line(top, pull, 1, 0xd8d0c0);
         line(bot, pull, 1, 0xd8d0c0);

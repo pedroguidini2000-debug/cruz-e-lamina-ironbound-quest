@@ -59,7 +59,7 @@ export class PixelCanvas {
     for (let y = Math.floor(minY); y <= Math.ceil(maxY); y++) {
       const xs: number[] = [];
       for (let i = 0; i < pts.length; i++) {
-        const a = pts[i], b = pts[(i + 1) % pts.length];
+        const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
         if ((a[1] <= y + 0.5 && b[1] > y + 0.5) || (b[1] <= y + 0.5 && a[1] > y + 0.5)) {
           xs.push(a[0] + ((y + 0.5 - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
         }
@@ -100,7 +100,7 @@ export class PixelCanvas {
   blitTo(ctx: CanvasRenderingContext2D, ox: number, oy: number) {
     const img = ctx.createImageData(this.w, this.h);
     for (let i = 0; i < this.data.length; i++) {
-      const v = this.data[i];
+      const v = this.data[i]!;
       if (!v) continue;
       img.data[i * 4] = (v >> 16) & 255;
       img.data[i * 4 + 1] = (v >> 8) & 255;
