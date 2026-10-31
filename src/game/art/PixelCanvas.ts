@@ -66,7 +66,7 @@ export class PixelCanvas {
       }
       xs.sort((p, q) => p - q);
       for (let k = 0; k + 1 < xs.length; k += 2)
-        for (let x = Math.round(xs[k]); x < Math.round(xs[k + 1]); x++) this.px(x, y, c);
+        for (let x = Math.round(xs[k]!); x < Math.round(xs[k + 1]!); x++) this.px(x, y, c);
     }
   }
 
@@ -78,7 +78,7 @@ export class PixelCanvas {
         if (this.get(x, y)) continue;
         if (this.get(x + 1, y) || this.get(x - 1, y) || this.get(x, y + 1) || this.get(x, y - 1)) add.push(x, y);
       }
-    for (let i = 0; i < add.length; i += 2) this.px(add[i], add[i + 1], c);
+    for (let i = 0; i < add.length; i += 2) this.px(add[i]!, add[i + 1]!, c);
   }
 
   /** Rim light on top-left edges, shadow on bottom-right edges (only on non-outline colors). */
