@@ -1,0 +1,789 @@
+import Phaser from "phaser";
+import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, type CharacterDef } from "./art/characters";
+import type { EnemyKind, LevelDef } from "./levels";
+import type { Sound } from "./audio";
+
+export const W = 480;
+export const H = 270;
+const GROUND = 236;
+const GRAV = 900;
+
+/** Shared input state, written by keyboard and touch buttons. */
+export const input = { left: false, right: false, jump: false, atk: false, heavy: false, dash: false, block: false };
+type Key = keyof typeof input;
+
+export interface HudState {
+  hp: number;
+  maxHp: number;
+  en: number;
+  combo: number;
+  wave: string;
+  boss: null | { hp: number; max: number };
+}
+export interface Hooks {
+  hud(h: HudState): void;
+  complete(): void;
+  over(): void;
+}
+
+interface Stats {
+  hp: number; dmg: number; speed: number; range: number; cd: number;
+  w: number; h: number; armor?: boolean; shield?: boolean; ranged?: boolean; charger?: boolean;
+}
+const STATS: Record<EnemyKind | "boss", Stats> = {
+  soldier: { hp: 40, dmg: 8, speed: 45, range: 26, cd: 1.3, w: 14, h: 40, shield: true },
+  archer: { hp: 30, dmg: 7, speed: 40, range: 0, cd: 2.2, w: 14, h: 40, ranged: true },
+  templar: { hp: 65, dmg: 11, speed: 62, range: 28, cd: 1.0, w: 15, h: 42 },
+  heavy: { hp: 120, dmg: 16, speed: 30, range: 34, cd: 1.8, w: 20, h: 50, armor: true, shield: true },
+  order: { hp: 170, dmg: 18, speed: 50, range: 42, cd: 1.4, w: 20, h: 54, armor: true, charger: true },
+  boss: { hp: 900, dmg: 22, speed: 40, range: 80, cd: 1.6, w: 40, h: 100, armor: true },
+};
+const DEFS: Record<string, CharacterDef> = Object.fromEntries(ALL_CHARACTERS.map((d) => [d.key, d]));
+const KIND_DEF: Record<EnemyKind, string> = { soldier: "soldier", archer: "archer", templar: "templar", heavy: "heavy", order: "order" };
+
+interface Fighter {
+  kind: EnemyKind | "boss" | "player";
+  def: CharacterDef;
+  spr: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Ellipse;
+  x: number; y: number; vx: number; vy: number;
+  face: 1 | -1;
+  hp: number; max: number;
+  state: string; t: number; cd: number; inv: number;
+  hitSet: Set<Fighter>;
+  fired: boolean;
+  onGround: boolean;
+  st: Stats;
+  dead: boolean;
+  entered: boolean;
+}
+
+interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; w: number; h: number; dmg: number; kind: "arrow" | "wave"; life: number; owner: "enemy" | "player" }
+
+const PLAYER_ATK: Record<string, { dmg: number; frames: number[]; reach: number; w: number; knock: number; heavy?: boolean }> = {
+  atk1: { dmg: 10, frames: [2], reach: 18, w: 30, knock: 60 },
+  atk2: { dmg: 12, frames: [2], reach: 18, w: 30, knock: 60 },
+  atk3: { dmg: 14, frames: [2, 3], reach: 22, w: 34, knock: 90 },
+  atk4: { dmg: 22, frames: [3, 4], reach: 20, w: 40, knock: 200, heavy: true },
+  heavy: { dmg: 36, frames: [4, 5], reach: 24, w: 44, knock: 240, heavy: true },
+  air: { dmg: 14, frames: [1, 2], reach: 16, w: 34, knock: 80 },
+  counter: { dmg: 40, frames: [1, 2], reach: 22, w: 40, knock: 220, heavy: true },
+};
+
+const baked = new Map<string, ReturnType<typeof bakeCharacter>>();
+
+export class GameScene extends Phaser.Scene {
+  level: LevelDef; hooks: Hooks; sfx: Sound;
+  player!: Fighter;
+  enemies: Fighter[] = [];
+  boss: Fighter | null = null;
+  projs: Proj[] = [];
+  orbs: { spr: Phaser.GameObjects.Image; x: number; y: number; t: number }[] = [];
+  bg!: Phaser.GameObjects.TileSprite;
+  bgScale = 1;
+  waveIdx = 0;
+  arena: [number, number] | null = null;
+  bossStarted = false;
+  ended = false;
+  hitstop = 0;
+  prev: Record<Key, boolean> = { ...input };
+  energy = 50;
+  combo = 0; comboT = 0;
+  buffered = false;
+  blockT = 0;
+  moveT = 0;
+  hudKey = "";
+  sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  dust!: Phaser.GameObjects.Particles.ParticleEmitter;
+  goArrow!: Phaser.GameObjects.Text;
+
+  constructor(level: LevelDef, hooks: Hooks, sfx: Sound) {
+    super("game");
+    this.level = level; this.hooks = hooks; this.sfx = sfx;
+  }
+
+  preload() {
+    this.load.image("bg", this.level.bg);
+  }
+
+  create() {
+    // --- textures
+    for (const def of ALL_CHARACTERS) {
+      let b = baked.get(def.key);
+      if (!b) { b = bakeCharacter(def); baked.set(def.key, b); }
+      if (!this.textures.exists(def.key)) {
+        const tex = this.textures.addCanvas(def.key, b.canvas)!;
+        b.frames.forEach((f) => tex.add(f.name, 0, f.x, f.y, def.size, def.size));
+      }
+      for (const [name, a] of Object.entries(def.anims)) {
+        const k = `${def.key}_${name}`;
+        if (this.anims.exists(k)) continue;
+        this.anims.create({ key: k, frames: a.frames.map((_, i) => ({ key: def.key, frame: `${name}_${i}` })), frameRate: a.fps, repeat: a.repeat ?? 0 });
+      }
+    }
+    const g = this.add.graphics();
+    g.fillStyle(0xffffff).fillRect(0, 0, 2, 2); g.generateTexture("px", 2, 2); g.clear();
+    g.fillStyle(0x6a4a2a).fillRect(0, 1, 9, 1); g.fillStyle(0xc0c8d0).fillRect(9, 0, 3, 3); g.fillStyle(0xe8e0d0).fillRect(0, 0, 2, 3);
+    g.generateTexture("arrow", 12, 3); g.clear();
+    g.fillStyle(0xff9a2a).fillRect(2, 4, 10, 8); g.fillStyle(0xffe08a).fillRect(4, 6, 6, 6); g.fillStyle(0xff5a1a).fillRect(0, 10, 14, 4);
+    g.generateTexture("wave", 14, 14); g.clear();
+    g.fillStyle(0x5a0a0a).fillCircle(4, 4, 4); g.fillStyle(0xd02a2a).fillCircle(4, 4, 3); g.fillStyle(0xff9a9a).fillRect(2, 2, 2, 2);
+    g.generateTexture("orb", 8, 8); g.destroy();
+
+    // --- background (parallax, fills the screen height)
+    const img = this.textures.get("bg").getSourceImage() as HTMLImageElement;
+    this.bgScale = H / img.height;
+    this.bg = this.add.tileSprite(0, 0, W, H, "bg").setOrigin(0).setScrollFactor(0).setDepth(-10);
+    this.bg.tileScaleX = this.bgScale; this.bg.tileScaleY = this.bgScale;
+
+    // --- ground + platforms
+    const L = this.level.length;
+    const tint = Phaser.Display.Color.HexStringToColor(this.level.tint).color;
+    const gr = this.add.graphics().setDepth(-5);
+    gr.fillStyle(tint).fillRect(0, GROUND, L, H - GROUND);
+    const light = Phaser.Display.Color.IntegerToColor(tint).lighten(18).color;
+    const dark = Phaser.Display.Color.IntegerToColor(tint).darken(30).color;
+    gr.fillStyle(light).fillRect(0, GROUND, L, 2);
+    gr.fillStyle(dark).fillRect(0, GROUND + 2, L, 1);
+    let seed = this.level.id * 999;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let x = 0; x < L; x += 6) {
+      if (rnd() < 0.5) gr.fillStyle(rnd() < 0.5 ? dark : light).fillRect(x + Math.floor(rnd() * 4), GROUND + 5 + Math.floor(rnd() * 28), 2 + Math.floor(rnd() * 5), 1);
+    }
+    for (const p of this.level.platforms) {
+      gr.fillStyle(0x1a1210).fillRect(p.x - 1, p.y - 1, p.w + 2, 12);
+      gr.fillStyle(0x7a6450).fillRect(p.x, p.y, p.w, 10);
+      gr.fillStyle(0xa48a6a).fillRect(p.x, p.y, p.w, 2);
+      for (let x = p.x + 8; x < p.x + p.w; x += 16) gr.fillStyle(0x4a3a2e).fillRect(x, p.y + 2, 1, 8);
+      gr.fillStyle(0x4a3a2e).fillRect(p.x, p.y + 6, p.w, 1);
+      gr.fillStyle(0x2a1e18).fillRect(p.x + 4, p.y + 10, 3, GROUND - p.y - 10);
+      gr.fillStyle(0x2a1e18).fillRect(p.x + p.w - 7, p.y + 10, 3, GROUND - p.y - 10);
+    }
+
+    // --- particles
+    this.add.particles(0, 0, "px", {
+      x: { min: 0, max: W }, y: H + 4, speedY: { min: -45, max: -15 }, speedX: { min: -12, max: 12 },
+      lifespan: 5000, scale: { min: 0.5, max: 1 }, alpha: { start: 1, end: 0 },
+      tint: [0xff8a2a, 0xffc04a, 0xff4a1a], frequency: 110,
+    }).setScrollFactor(0).setDepth(5);
+    this.sparks = this.add.particles(0, 0, "px", {
+      speed: { min: 60, max: 200 }, angle: { min: 0, max: 360 }, lifespan: 320, scale: { start: 1, end: 0 },
+      tint: [0xffffff, 0xffe08a, 0xff9a2a], gravityY: 300, emitting: false,
+    }).setDepth(20);
+    this.dust = this.add.particles(0, 0, "px", {
+      speedX: { min: -50, max: 50 }, speedY: { min: -30, max: -5 }, lifespan: 450, scale: { start: 1.5, end: 0 },
+      alpha: { start: 0.7, end: 0 }, tint: 0xb8a088, emitting: false,
+    }).setDepth(9);
+
+    // --- player
+    this.player = this.makeFighter("player", DEFS.malik!, 60, { hp: 100, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
+    this.player.face = 1;
+
+    this.cameras.main.setBounds(0, 0, L, H);
+    this.cameras.main.startFollow(this.player.spr, true, 0.12, 0.12, 0, 30);
+    this.cameras.main.setRoundPixels(true);
+    this.cameras.main.fadeIn(600);
+
+    this.goArrow = this.add.text(W - 60, 90, "AVANCE ►", { fontFamily: "Pixelify Sans, monospace", fontSize: "14px", color: "#ffd77a", stroke: "#2a0a0a", strokeThickness: 3 })
+      .setScrollFactor(0).setDepth(50).setVisible(false);
+    this.tweens.add({ targets: this.goArrow, x: W - 52, yoyo: true, repeat: -1, duration: 400 });
+
+    this.sfx.intensity = 0;
+    this.pushHud();
+  }
+
+  makeFighter(kind: Fighter["kind"], def: CharacterDef, x: number, st: Stats): Fighter {
+    const originY = (def.size - Math.ceil(3 * def.scale)) / def.size;
+    const spr = this.add.sprite(x, GROUND, def.key).setOrigin(0.5, originY).setDepth(kind === "player" ? 12 : 10);
+    const shadow = this.add.ellipse(x, GROUND, st.w * 1.8, 4, 0x000000, 0.35).setDepth(8);
+    const f: Fighter = {
+      kind, def, spr, shadow, x, y: GROUND, vx: 0, vy: 0, face: -1, hp: st.hp, max: st.hp,
+      state: "free", t: 0, cd: 0.6 + Math.random(), inv: 0, hitSet: new Set(), fired: false, onGround: true, st, dead: false, entered: false,
+    };
+    this.play(f, "idle");
+    return f;
+  }
+
+  play(f: Fighter, anim: string, restart = false) {
+    const k = `${f.def.key}_${anim}`;
+    if (!restart && f.spr.anims.currentAnim?.key === k && f.spr.anims.isPlaying) return;
+    f.spr.play(k);
+  }
+  frame(f: Fighter) { return (f.spr.anims.currentFrame?.index ?? 1) - 1; }
+  done(f: Fighter) { return !f.spr.anims.isPlaying; }
+  pressed(k: Key) { return input[k] && !this.prev[k]; }
+
+  // ------------------------------------------------------------------ physics
+  physics(f: Fighter, dt: number, drop = false) {
+    const wasGround = f.onGround;
+    const prevY = f.y;
+    f.vy += GRAV * dt;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.onGround = false;
+    if (f.y >= GROUND) { f.y = GROUND; f.vy = 0; f.onGround = true; }
+    else if (f.vy >= 0 && !drop) {
+      for (const p of this.level.platforms) {
+        if (f.x > p.x && f.x < p.x + p.w && prevY <= p.y + 0.5 && f.y >= p.y) { f.y = p.y; f.vy = 0; f.onGround = true; break; }
+      }
+    }
+    const [a, b] = this.arena ?? [8, this.level.length - 8];
+    const pad = f.kind === "player" || f.entered ? f.st.w / 2 : -60;
+    if (f.x < a + pad) f.x = a + pad;
+    if (f.x > b - pad) f.x = b - pad;
+    if (f.kind !== "player" && !f.entered && f.x > a + f.st.w && f.x < b - f.st.w) f.entered = true;
+    if (!wasGround && f.onGround && f.kind === "player") { this.dust.explode(6, f.x, f.y); }
+    return !wasGround && f.onGround;
+  }
+
+  sync(f: Fighter) {
+    f.spr.setPosition(Math.round(f.x), Math.round(f.y));
+    f.spr.setFlipX(f.face < 0);
+    f.shadow.setPosition(Math.round(f.x), this.groundBelow(f));
+    f.shadow.setAlpha(f.dead ? 0 : 0.35);
+  }
+  groundBelow(f: Fighter) {
+    for (const p of this.level.platforms) if (f.x > p.x && f.x < p.x + p.w && f.y <= p.y + 1) return p.y;
+    return GROUND;
+  }
+
+  hurtbox(f: Fighter) { return { x1: f.x - f.st.w / 2, x2: f.x + f.st.w / 2, y1: f.y - f.st.h, y2: f.y }; }
+  box(f: Fighter, reach: number, w: number, h: number, yoff = 0) {
+    const cx = f.x + f.face * reach;
+    return { x1: cx - w / 2, x2: cx + w / 2, y1: f.y - yoff - h, y2: f.y - yoff };
+  }
+  overlap(a: { x1: number; x2: number; y1: number; y2: number }, b: typeof a) { return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1; }
+
+  // ------------------------------------------------------------------ main loop
+  update(_t: number, deltaMs: number) {
+    if (this.hitstop > 0) {
+      this.hitstop -= deltaMs;
+      if (this.hitstop <= 0) this.anims.resumeAll();
+      return;
+    }
+    const dt = Math.min(deltaMs, 40) / 1000;
+    this.updatePlayer(dt);
+    for (const e of this.enemies) e.kind === "boss" ? this.updateBoss(e, dt) : this.updateEnemy(e, dt);
+    this.separate();
+    this.updateProjs(dt);
+    this.updateOrbs(dt);
+    this.updateWaves();
+    this.enemies = this.enemies.filter((e) => e.spr.active);
+    this.bg.tilePositionX = (this.cameras.main.scrollX * 0.35) / this.bgScale;
+    if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
+    this.prev = { ...input };
+    this.pushHud();
+  }
+
+  pushHud() {
+    const p = this.player;
+    const wavesTotal = this.level.waves.length;
+    const wave = this.arena ? (this.boss ? "CHEFE" : `ONDA ${this.waveIdx}/${wavesTotal}`) : "";
+    const h: HudState = {
+      hp: Math.max(0, Math.ceil(p.hp)), maxHp: p.max, en: Math.floor(this.energy), combo: this.combo, wave,
+      boss: this.boss ? { hp: Math.max(0, Math.ceil(this.boss.hp)), max: this.boss.max } : null,
+    };
+    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}`;
+    if (key !== this.hudKey) { this.hudKey = key; this.hooks.hud(h); }
+  }
+
+  // ------------------------------------------------------------------ player
+  updatePlayer(dt: number) {
+    const p = this.player;
+    p.inv = Math.max(0, p.inv - dt);
+    p.spr.setAlpha(p.inv > 0 && p.state !== "dash" && Math.floor(p.inv * 20) % 2 ? 0.5 : 1);
+    const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const free = p.state === "free" || p.state === "land";
+    this.energy = Math.min(100, this.energy + dt * 4);
+
+    if (p.dead) { p.vx *= 0.9; this.physics(p, dt); this.sync(p); return; }
+    if (this.ended) { p.vx = 0; this.physics(p, dt); this.sync(p); return; }
+
+    if (free) {
+      if (p.state === "land" && this.done(p)) p.state = "free";
+      if (p.onGround) {
+        if (this.pressed("atk")) return this.startAttack("atk1");
+        if (this.pressed("heavy") && this.energy >= 25) { this.energy -= 25; this.sfx.heavySwing(); return this.startAttack("heavy"); }
+        if (this.pressed("dash") && this.energy >= 10) return this.startDash();
+        if (input.block) { p.state = "block"; this.blockT = 0; p.vx = 0; this.play(p, "block"); this.sync(p); return; }
+        if (this.pressed("jump")) { p.vy = -340; p.onGround = false; this.sfx.jump(); this.dust.explode(5, p.x, p.y); }
+      } else if (this.pressed("atk")) {
+        return this.startAttack("air");
+      } else if (this.pressed("dash") && this.energy >= 10) return this.startDash();
+
+      if (move) { p.face = move > 0 ? 1 : -1; this.moveT += dt; } else this.moveT = 0;
+      const running = this.moveT > 0.35;
+      const target = move * (running ? 150 : 78);
+      p.vx += (target - p.vx) * Math.min(1, dt * (p.onGround ? 14 : 6));
+      if (!move && Math.abs(p.vx) < 4) p.vx = 0;
+      const drop = input.block && !p.onGround;
+      const landed = this.physics(p, dt, drop);
+      if (landed) { this.sfx.land(); if (!move) { p.state = "land"; this.play(p, "land", true); } }
+      if (p.state === "free") {
+        if (!p.onGround) this.play(p, p.vy < 0 ? "jump" : "fall");
+        else if (Math.abs(p.vx) > 100) this.play(p, "run");
+        else if (Math.abs(p.vx) > 5) this.play(p, "walk");
+        else this.play(p, "idle");
+        // keep feet glued: animation speed follows movement speed
+        const a = p.spr.anims;
+        if (a.currentAnim?.key === "malik_walk") a.timeScale = Math.max(0.5, Math.abs(p.vx) / 70);
+        else if (a.currentAnim?.key === "malik_run") a.timeScale = Math.max(0.7, Math.abs(p.vx) / 140);
+        else a.timeScale = 1;
+      }
+      this.sync(p);
+      return;
+    }
+    p.spr.anims.timeScale = 1;
+
+    const atk = PLAYER_ATK[p.state];
+    if (atk) {
+      const fi = this.frame(p);
+      if (p.state !== "air") p.vx *= Math.pow(0.0001, dt);
+      if (atk.frames.includes(fi)) {
+        if (fi === atk.frames[0] && p.vx * p.face < 40 && p.onGround) p.vx = p.face * (atk.heavy ? 90 : 50);
+        this.playerHit(atk);
+      }
+      if (p.state.startsWith("atk") && this.pressed("atk") && fi >= 1) this.buffered = true;
+      const landed = this.physics(p, dt);
+      if (p.state === "air" && landed) { p.state = "free"; this.sfx.land(); }
+      else if (this.done(p)) {
+        const n = p.state.startsWith("atk") ? Number(p.state[3]) : 0;
+        if (this.buffered && n && n < 4) this.startAttack(`atk${n + 1}`);
+        else p.state = "free";
+      }
+      this.sync(p);
+      return;
+    }
+
+    if (p.state === "dash") {
+      p.t -= dt;
+      p.vy = 0;
+      if (Math.random() < 0.6) this.dust.explode(1, p.x - p.face * 6, p.y - 2);
+      this.physics(p, dt);
+      if (p.t <= 0) { p.state = "free"; p.vx *= 0.4; }
+    } else if (p.state === "block") {
+      this.blockT += dt;
+      if (move) p.face = move > 0 ? 1 : -1;
+      p.vx *= 0.8;
+      this.physics(p, dt);
+      if (!input.block) p.state = "free";
+    } else if (p.state === "hurt") {
+      p.t -= dt; p.vx *= Math.pow(0.02, dt);
+      this.physics(p, dt);
+      if (p.t <= 0) p.state = "free";
+    }
+    this.sync(p);
+  }
+
+  startAttack(name: string) {
+    const p = this.player;
+    p.state = name; p.hitSet.clear(); this.buffered = false;
+    this.play(p, name, true);
+    if (name !== "heavy") this.sfx.swing();
+    const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (move) p.face = move > 0 ? 1 : -1;
+    this.sync(p);
+  }
+  startDash() {
+    const p = this.player;
+    this.energy -= 10;
+    const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    if (move) p.face = move > 0 ? 1 : -1;
+    p.state = "dash"; p.t = 0.22; p.vx = p.face * 320; p.inv = 0.3;
+    this.play(p, "dash", true); this.sfx.dash();
+    this.sync(p);
+  }
+
+  playerHit(atk: (typeof PLAYER_ATK)[string]) {
+    const p = this.player;
+    const hb = this.box(p, atk.reach, atk.w, 40, 2);
+    for (const e of this.enemies) {
+      if (e.dead || p.hitSet.has(e) || !this.overlap(hb, this.hurtbox(e))) continue;
+      p.hitSet.add(e);
+      this.damageEnemy(e, atk.dmg, atk.knock, !!atk.heavy);
+    }
+  }
+
+  damageEnemy(e: Fighter, dmg: number, knock: number, heavy: boolean) {
+    const p = this.player;
+    const facingPlayer = (p.x - e.x) * e.face > 0;
+    const hx = e.x - p.face * e.st.w * 0.3;
+    const hy = e.y - e.st.h * 0.6;
+    if (e.state === "roar") return;
+    if (e.st.shield && facingPlayer && !heavy && (e.state === "free" || e.state === "block") && Math.random() < 0.55) {
+      this.sfx.clang(); this.sparks.explode(10, hx, hy);
+      e.state = "block"; e.t = 0.35; this.play(e, "block", true);
+      e.vx = -e.face * 40;
+      this.freeze(40);
+      return;
+    }
+    e.hp -= dmg;
+    this.energy = Math.min(100, this.energy + 4);
+    this.combo++; this.comboT = 2;
+    this.sfx.hit();
+    this.sparks.explode(heavy ? 18 : 10, hx, hy);
+    e.spr.setTintFill(0xffffff);
+    this.time.delayedCall(70, () => e.spr.active && e.spr.clearTint());
+    this.freeze(heavy ? 90 : 45);
+    this.cameras.main.shake(heavy ? 140 : 70, heavy ? 0.008 : 0.003);
+    if (e.hp <= 0) return this.killEnemy(e);
+    if (e.kind === "boss") return;
+    if (!e.st.armor || heavy) {
+      e.state = "hurt"; e.t = heavy ? 0.5 : 0.3; this.play(e, "hurt", true);
+      e.vx = p.face * knock * (e.st.armor ? 0.5 : 1);
+      if (heavy && !e.st.armor) e.vy = -160;
+    }
+  }
+
+  killEnemy(e: Fighter) {
+    e.dead = true; e.state = "dead"; e.vx = this.player.face * 120; e.vy = -120;
+    this.play(e, "death", true); this.sfx.death();
+    if (e.kind === "boss") return this.bossDefeated(e);
+    if (Math.random() < 0.3) {
+      const spr = this.add.image(e.x, e.y - 10, "orb").setDepth(11);
+      this.orbs.push({ spr, x: e.x, y: e.y - 10, t: 0 });
+    }
+    this.time.delayedCall(1400, () => {
+      this.tweens.add({ targets: [e.spr], alpha: 0, duration: 500, onComplete: () => { e.spr.destroy(); e.shadow.destroy(); } });
+    });
+  }
+
+  freeze(ms: number) { this.hitstop = ms; this.anims.pauseAll(); }
+
+  damagePlayer(dmg: number, fromX: number, knock = 120) {
+    const p = this.player;
+    if (p.dead || p.inv > 0 || this.ended) return;
+    const facing = (fromX - p.x) * p.face > 0;
+    if (p.state === "block" && facing) {
+      if (this.blockT < 0.2) {
+        // perfect parry -> counter
+        this.sfx.clang(); this.sparks.explode(22, p.x + p.face * 10, p.y - 26);
+        this.freeze(120); this.cameras.main.flash(80, 255, 230, 160);
+        for (const e of this.enemies) if (!e.dead && e.kind !== "boss" && Math.abs(e.x - p.x) < 70) { e.state = "hurt"; e.t = 0.8; this.play(e, "hurt", true); }
+        this.energy = Math.min(100, this.energy + 15);
+        p.inv = 0.4;
+        this.startAttack("counter");
+        return;
+      }
+      this.sfx.clang(); this.sparks.explode(8, p.x + p.face * 10, p.y - 26);
+      p.hp -= dmg * 0.15; p.vx = -p.face * knock * 0.6;
+      this.energy = Math.min(100, this.energy + 3);
+      if (p.hp <= 0) this.playerDie();
+      return;
+    }
+    p.hp -= dmg; this.combo = 0;
+    this.sfx.hurt();
+    this.cameras.main.shake(120, 0.006);
+    p.spr.setTintFill(0xff4040);
+    this.time.delayedCall(90, () => p.spr.clearTint());
+    if (p.hp <= 0) return this.playerDie();
+    p.state = "hurt"; p.t = 0.35; p.inv = 0.8;
+    p.vx = (p.x < fromX ? -1 : 1) * knock; p.vy = -100;
+    this.play(p, "hurt", true);
+  }
+
+  playerDie() {
+    const p = this.player;
+    p.dead = true; p.hp = 0; p.state = "dead"; this.play(p, "death", true); this.sfx.death();
+    this.time.timeScale = 1;
+    this.time.delayedCall(1800, () => this.hooks.over());
+  }
+
+  // ------------------------------------------------------------------ enemies
+  updateEnemy(e: Fighter, dt: number) {
+    const p = this.player;
+    if (e.dead) { e.vx *= 0.92; this.physics(e, dt); this.sync(e); return; }
+    e.cd -= dt;
+    const dx = p.x - e.x, dist = Math.abs(dx), dy = Math.abs(p.y - e.y);
+    const s = e.st;
+    switch (e.state) {
+      case "free": {
+        e.face = dx > 0 ? 1 : -1;
+        if (s.ranged) {
+          if (dist < 110) { e.vx = -e.face * s.speed; this.play(e, "walk"); }
+          else if (dist > 220 || !e.entered) { e.vx = e.face * s.speed; this.play(e, "walk"); }
+          else { e.vx = 0; this.play(e, "idle"); }
+          if (e.cd <= 0 && e.entered && dist < 260) { e.state = "shoot"; e.fired = false; e.vx = 0; this.play(e, "shoot", true); }
+        } else {
+          if (s.charger && e.cd <= 0 && dist > 110 && dist < 220 && Math.random() < 0.02) {
+            e.state = "charge"; e.t = 0.9; this.play(e, "charge", true); e.hitSet.clear(); break;
+          }
+          if (dist > s.range || dy > 30) { e.vx = e.face * s.speed; this.play(e, "walk"); }
+          else { e.vx = 0; this.play(e, "idle"); }
+          if (e.cd <= 0 && dist <= s.range + 6 && dy < 30 && !p.dead) {
+            const a = e.kind === "templar" || e.kind === "order" ? (Math.random() < 0.5 ? "atk2" : "atk") : "atk";
+            e.state = a; e.hitSet.clear(); e.vx = 0; this.play(e, a, true);
+          }
+        }
+        break;
+      }
+      case "atk": case "atk2": {
+        e.vx = 0;
+        const fi = this.frame(e);
+        const active = e.state === "atk" ? [2, 3] : [3];
+        if (active.includes(fi) && !e.hitSet.has(p)) {
+          if (fi === active[0]) this.sfx.swing();
+          if (this.overlap(this.box(e, s.range * 0.7, s.range + 8, s.h, 2), this.hurtbox(p))) { e.hitSet.add(p); this.damagePlayer(s.dmg, e.x); }
+        }
+        if (this.done(e)) { e.state = "free"; e.cd = s.cd + Math.random() * 0.8; }
+        break;
+      }
+      case "charge": {
+        e.t -= dt; e.vx = e.face * 210;
+        if (!e.hitSet.has(p) && this.overlap(this.hurtbox(e), this.hurtbox(p))) { e.hitSet.add(p); this.damagePlayer(s.dmg, e.x, 220); }
+        if (e.t <= 0) { e.state = "free"; e.cd = s.cd + 1; }
+        break;
+      }
+      case "shoot": {
+        if (this.frame(e) >= 4 && !e.fired) { e.fired = true; this.fireArrow(e); }
+        if (this.done(e)) { e.state = "free"; e.cd = s.cd + Math.random(); }
+        break;
+      }
+      case "hurt": case "block":
+        e.t -= dt; e.vx *= Math.pow(0.02, dt);
+        if (e.t <= 0) { e.state = "free"; e.cd = Math.max(e.cd, 0.4); }
+        break;
+    }
+    this.physics(e, dt);
+    this.sync(e);
+  }
+
+  fireArrow(e: Fighter) {
+    this.sfx.arrow();
+    const y = e.y - e.st.h * 0.62;
+    const spr = this.add.image(e.x, y, "arrow").setDepth(15).setFlipX(e.face < 0);
+    this.projs.push({ spr, x: e.x + e.face * 10, y, vx: e.face * 230, w: 10, h: 3, dmg: e.st.dmg, kind: "arrow", life: 2.5, owner: "enemy" });
+  }
+
+  separate() {
+    const list = this.enemies.filter((e) => !e.dead && e.kind !== "boss");
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i]!, b = list[j]!;
+        const d = b.x - a.x, min = (a.st.w + b.st.w) * 0.6;
+        if (Math.abs(d) < min && Math.abs(a.y - b.y) < 20) {
+          const push = (min - Math.abs(d)) / 2 * (d >= 0 ? 1 : -1);
+          a.x -= push; b.x += push;
+        }
+      }
+  }
+
+  updateProjs(dt: number) {
+    const p = this.player;
+    for (const pr of this.projs) {
+      pr.x += pr.vx * dt; pr.life -= dt;
+      pr.spr.setPosition(Math.round(pr.x), Math.round(pr.y));
+      const b = { x1: pr.x - pr.w / 2, x2: pr.x + pr.w / 2, y1: pr.y - pr.h / 2, y2: pr.y + pr.h / 2 };
+      if (pr.owner === "enemy" && this.overlap(b, this.hurtbox(p))) {
+        if (pr.kind === "wave" && !p.onGround) continue;
+        const facing = pr.vx * p.face < 0;
+        if (pr.kind === "arrow" && p.state === "block" && facing) {
+          this.sfx.clang(); this.sparks.explode(6, pr.x, pr.y);
+          pr.owner = "player"; pr.vx = -pr.vx * 1.2; pr.spr.setFlipX(!pr.spr.flipX); pr.spr.setTint(0xffe08a);
+          continue;
+        }
+        this.damagePlayer(pr.dmg, pr.x - pr.vx);
+        pr.life = 0;
+      } else if (pr.owner === "player") {
+        for (const e of this.enemies) if (!e.dead && this.overlap(b, this.hurtbox(e))) { this.damageEnemy(e, 15, 80, false); pr.life = 0; break; }
+      }
+    }
+    this.projs = this.projs.filter((pr) => {
+      if (pr.life > 0) return true;
+      pr.spr.destroy(); return false;
+    });
+  }
+
+  updateOrbs(dt: number) {
+    const p = this.player;
+    this.orbs = this.orbs.filter((o) => {
+      o.t += dt;
+      o.spr.setPosition(o.x, Math.round(o.y + Math.sin(o.t * 5) * 2 - Math.min(o.t * 20, 6)));
+      if (Math.abs(o.x - p.x) < 14 && Math.abs(o.y - (p.y - 16)) < 30) {
+        p.hp = Math.min(p.max, p.hp + 25); this.sfx.pickup(); this.sparks.explode(10, o.x, o.y);
+        o.spr.destroy(); return false;
+      }
+      if (o.t > 12) { o.spr.destroy(); return false; }
+      return true;
+    });
+  }
+
+  // ------------------------------------------------------------------ waves / flow
+  updateWaves() {
+    const p = this.player;
+    const L = this.level.length;
+    const alive = this.enemies.some((e) => !e.dead);
+    if (this.arena && !alive && !this.boss) {
+      this.arena = null; this.sfx.intensity = 0;
+      this.cameras.main.setBounds(0, 0, L, H);
+    }
+    if (!this.arena && this.waveIdx < this.level.waves.length && p.x >= this.level.waves[this.waveIdx]!.at) {
+      const w = this.level.waves[this.waveIdx++]!;
+      const left = this.cameras.main.scrollX;
+      this.arena = [left, left + W];
+      this.cameras.main.setBounds(left, 0, W, H);
+      this.sfx.intensity = 1;
+      w.enemies.forEach((k, i) => {
+        const side = i % 2 === 0 || left < 40 ? 1 : -1;
+        const x = side > 0 ? left + W + 20 + i * 24 : left - 20 - i * 24;
+        const def = DEFS[KIND_DEF[k]]!;
+        const e = this.makeFighter(k, def, x, STATS[k]);
+        e.face = side > 0 ? -1 : 1;
+        this.enemies.push(e);
+      });
+    }
+    const wavesDone = this.waveIdx >= this.level.waves.length && !this.arena;
+    if (this.level.boss && wavesDone && !this.bossStarted && p.x >= L - W + 40) this.startBoss();
+    this.goArrow.setVisible(!this.arena && !this.ended && !p.dead && (wavesDone ? !this.level.boss : true) && !this.bossStarted && (wavesDone || this.waveIdx > 0));
+    if (!this.level.boss && wavesDone && !this.ended && p.x >= L - 30) {
+      this.ended = true;
+      this.play(p, "victory", true);
+      this.sfx.pickup();
+      this.time.delayedCall(1600, () => this.hooks.complete());
+    }
+  }
+
+  startBoss() {
+    this.bossStarted = true;
+    const L = this.level.length;
+    this.arena = [L - W, L];
+    this.cameras.main.setBounds(L - W, 0, W, H);
+    const b = this.makeFighter("boss", CARRASCO, L - 70, STATS.boss);
+    b.face = -1; b.cd = 2.2; b.entered = true; b.state = "intro";
+    b.y = -40; b.vy = 0;
+    this.enemies.push(b);
+    this.boss = b;
+    this.sfx.intensity = 2;
+  }
+
+  bossDefeated(b: Fighter) {
+    this.ended = true;
+    this.time.timeScale = 0.4;
+    this.tweens.timeScale = 0.4;
+    this.cameras.main.flash(400, 255, 240, 200);
+    this.cameras.main.shake(600, 0.01);
+    this.time.delayedCall(900, () => {
+      this.time.timeScale = 1; this.tweens.timeScale = 1;
+      this.play(this.player, "victory", true);
+      b.vx = 0;
+    });
+    this.time.delayedCall(3200, () => this.hooks.complete());
+  }
+
+  shockwave(x: number, dir: 1 | -1, speed: number) {
+    const spr = this.add.image(x, GROUND - 7, "wave").setDepth(14).setFlipX(dir < 0);
+    this.tweens.add({ targets: spr, scaleY: { from: 0.7, to: 1.2 }, yoyo: true, repeat: -1, duration: 90 });
+    this.projs.push({ spr, x, y: GROUND - 7, vx: dir * speed, w: 12, h: 14, dmg: 16, kind: "wave", life: 2.4, owner: "enemy" });
+  }
+
+  updateBoss(b: Fighter, dt: number) {
+    const p = this.player;
+    if (b.dead) { b.vx *= 0.95; this.physics(b, dt); this.sync(b); return; }
+    const rage = b.def === CARRASCO_RAGE;
+    const dx = p.x - b.x, dist = Math.abs(dx);
+    b.cd -= dt;
+    if (!rage && b.hp < b.max / 2 && b.state === "free") {
+      b.state = "roar"; b.t = 1.4; b.vx = 0; this.play(b, "roar", true); this.sfx.roar();
+      this.cameras.main.shake(900, 0.01);
+      this.time.delayedCall(450, () => { b.def = CARRASCO_RAGE; b.spr.setTexture(CARRASCO_RAGE.key); this.play(b, "roar", true); this.cameras.main.flash(200, 255, 80, 40); });
+    }
+    const spd = rage ? 1.35 : 1;
+    switch (b.state) {
+      case "intro": {
+        this.play(b, "leap");
+        if (b.onGround) {
+          this.sfx.slam(); this.cameras.main.shake(400, 0.015); this.dust.explode(30, b.x, b.y);
+          b.state = "roar"; b.t = 1.4; this.play(b, "roar", true); this.sfx.roar();
+        }
+        break;
+      }
+      case "roar":
+        b.t -= dt; b.vx = 0;
+        if (b.t <= 0) { b.state = "free"; b.cd = 0.8; }
+        break;
+      case "free": {
+        b.face = dx > 0 ? 1 : -1;
+        if (dist > 70) { b.vx = b.face * b.st.speed * spd; this.play(b, "walk"); } else { b.vx = 0; this.play(b, "idle"); }
+        if (b.cd <= 0 && !p.dead) {
+          const r = Math.random();
+          let next: string;
+          if (dist < 100) next = r < 0.5 ? "sweep" : "slam";
+          else next = r < 0.4 ? "charge" : r < 0.75 ? "leap" : "slam";
+          b.state = next; b.hitSet.clear(); b.fired = false; b.vx = 0;
+          if (next === "charge") { b.state = "windup"; b.t = 0.5; this.play(b, "roar", true); b.spr.setTint(0xff8a6a); }
+          else if (next === "leap") {
+            b.vy = -440; const tFlight = (2 * 440) / GRAV;
+            b.vx = Phaser.Math.Clamp(dx / tFlight, -260, 260); b.onGround = false;
+            this.play(b, "leap", true); this.sfx.jump();
+          } else { this.play(b, next, true); }
+        }
+        break;
+      }
+      case "slam": {
+        const fi = this.frame(b);
+        if (fi >= 4 && !b.fired) {
+          b.fired = true;
+          this.sfx.slam(); this.cameras.main.shake(300, 0.014); this.dust.explode(24, b.x + b.face * 60, GROUND);
+          if (this.overlap(this.box(b, 60, 70, 80), this.hurtbox(p))) this.damagePlayer(b.st.dmg, b.x, 200);
+          this.shockwave(b.x + b.face * 60, b.face, 170 * spd);
+          if (rage) this.shockwave(b.x - b.face * 30, (-b.face) as 1 | -1, 170 * spd);
+        }
+        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 0.9 : 1.5) + Math.random() * 0.6; }
+        break;
+      }
+      case "sweep": {
+        const fi = this.frame(b);
+        if (fi >= 2 && fi <= 3 && !b.hitSet.has(p)) {
+          if (fi === 2 && !b.fired) { b.fired = true; this.sfx.heavySwing(); }
+          if (this.overlap(this.box(b, 50, 110, 70), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg, b.x, 240); }
+        }
+        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 0.8 : 1.3) + Math.random() * 0.6; }
+        break;
+      }
+      case "windup":
+        b.t -= dt; b.face = dx > 0 ? 1 : -1;
+        if (b.t <= 0) { b.state = "charge"; b.t = 1.6; b.spr.clearTint(); this.play(b, "charge", true); this.sfx.dash(); }
+        break;
+      case "charge": {
+        b.t -= dt; b.vx = b.face * 250 * spd;
+        if (Math.random() < 0.5) this.dust.explode(2, b.x - b.face * 20, b.y);
+        if (!b.hitSet.has(p) && this.overlap(this.hurtbox(b), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg, b.x, 300); }
+        const [a, z] = this.arena!;
+        if (b.x <= a + b.st.w / 2 + 2 || b.x >= z - b.st.w / 2 - 2) {
+          this.sfx.slam(); this.cameras.main.shake(350, 0.016);
+          b.state = "stun"; b.t = rage ? 0.9 : 1.6; b.vx = -b.face * 60; this.play(b, "hurt", true);
+        } else if (b.t <= 0) { b.state = "free"; b.cd = 1; }
+        break;
+      }
+      case "leap":
+        if (b.onGround) {
+          this.sfx.slam(); this.cameras.main.shake(350, 0.015); this.dust.explode(30, b.x, b.y);
+          if (this.overlap(this.box(b, 0, 110, 50), this.hurtbox(p))) this.damagePlayer(b.st.dmg, b.x, 220);
+          this.shockwave(b.x + 30, 1, 160 * spd); this.shockwave(b.x - 30, -1, 160 * spd);
+          b.state = "stun"; b.t = 0.6; b.vx = 0; this.play(b, "idle", true);
+        }
+        break;
+      case "stun":
+        b.t -= dt; b.vx *= 0.9;
+        if (b.t <= 0) { b.state = "free"; b.cd = 0.6 + Math.random() * 0.5; }
+        break;
+    }
+    this.physics(b, dt);
+    this.sync(b);
+  }
+}
+
+export function createGame(parent: HTMLElement, level: LevelDef, hooks: Hooks, sfx: Sound) {
+  return new Phaser.Game({
+    type: Phaser.AUTO,
+    parent,
+    width: W,
+    height: H,
+    pixelArt: true,
+    backgroundColor: "#0a0606",
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    scene: new GameScene(level, hooks, sfx),
+    audio: { noAudio: true },
+    banner: false,
+  });
+}
