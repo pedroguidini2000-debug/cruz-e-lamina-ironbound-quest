@@ -102,7 +102,7 @@ export class GameScene extends Phaser.Scene {
     this.level = level; this.hooks = hooks; this.sfx = sfx;
   }
 
-  preload() {
+  override preload() {
     this.load.image("bg", this.level.bg);
   }
 
@@ -176,7 +176,7 @@ export class GameScene extends Phaser.Scene {
     }).setDepth(9);
 
     // --- player
-    this.player = this.makeFighter("player", DEFS.malik!, 60, { hp: 100, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
+    this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: 100, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
     this.player.face = 1;
 
     this.cameras.main.setBounds(0, 0, L, H);
@@ -214,7 +214,7 @@ export class GameScene extends Phaser.Scene {
   pressed(k: Key) { return input[k] && !this.prev[k]; }
 
   // ------------------------------------------------------------------ physics
-  physics(f: Fighter, dt: number, drop = false) {
+  step(f: Fighter, dt: number, drop = false) {
     const wasGround = f.onGround;
     const prevY = f.y;
     f.vy += GRAV * dt;
@@ -255,7 +255,7 @@ export class GameScene extends Phaser.Scene {
   overlap(a: { x1: number; x2: number; y1: number; y2: number }, b: typeof a) { return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1; }
 
   // ------------------------------------------------------------------ main loop
-  update(_t: number, deltaMs: number) {
+  override update(_t: number, deltaMs: number) {
     if (this.hitstop > 0) {
       this.hitstop -= deltaMs;
       if (this.hitstop <= 0) this.anims.resumeAll();
@@ -296,8 +296,8 @@ export class GameScene extends Phaser.Scene {
     const free = p.state === "free" || p.state === "land";
     this.energy = Math.min(100, this.energy + dt * 4);
 
-    if (p.dead) { p.vx *= 0.9; this.physics(p, dt); this.sync(p); return; }
-    if (this.ended) { p.vx = 0; this.physics(p, dt); this.sync(p); return; }
+    if (p.dead) { p.vx *= 0.9; this.step(p, dt); this.sync(p); return; }
+    if (this.ended) { p.vx = 0; this.step(p, dt); this.sync(p); return; }
 
     if (free) {
       if (p.state === "land" && this.done(p)) p.state = "free";
@@ -317,7 +317,7 @@ export class GameScene extends Phaser.Scene {
       p.vx += (target - p.vx) * Math.min(1, dt * (p.onGround ? 14 : 6));
       if (!move && Math.abs(p.vx) < 4) p.vx = 0;
       const drop = input.block && !p.onGround;
-      const landed = this.physics(p, dt, drop);
+      const landed = this.step(p, dt, drop);
       if (landed) { this.sfx.land(); if (!move) { p.state = "land"; this.play(p, "land", true); } }
       if (p.state === "free") {
         if (!p.onGround) this.play(p, p.vy < 0 ? "jump" : "fall");
@@ -344,7 +344,7 @@ export class GameScene extends Phaser.Scene {
         this.playerHit(atk);
       }
       if (p.state.startsWith("atk") && this.pressed("atk") && fi >= 1) this.buffered = true;
-      const landed = this.physics(p, dt);
+      const landed = this.step(p, dt);
       if (p.state === "air" && landed) { p.state = "free"; this.sfx.land(); }
       else if (this.done(p)) {
         const n = p.state.startsWith("atk") ? Number(p.state[3]) : 0;
@@ -359,17 +359,17 @@ export class GameScene extends Phaser.Scene {
       p.t -= dt;
       p.vy = 0;
       if (Math.random() < 0.6) this.dust.explode(1, p.x - p.face * 6, p.y - 2);
-      this.physics(p, dt);
+      this.step(p, dt);
       if (p.t <= 0) { p.state = "free"; p.vx *= 0.4; }
     } else if (p.state === "block") {
       this.blockT += dt;
       if (move) p.face = move > 0 ? 1 : -1;
       p.vx *= 0.8;
-      this.physics(p, dt);
+      this.step(p, dt);
       if (!input.block) p.state = "free";
     } else if (p.state === "hurt") {
       p.t -= dt; p.vx *= Math.pow(0.02, dt);
-      this.physics(p, dt);
+      this.step(p, dt);
       if (p.t <= 0) p.state = "free";
     }
     this.sync(p);
@@ -492,7 +492,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------ enemies
   updateEnemy(e: Fighter, dt: number) {
     const p = this.player;
-    if (e.dead) { e.vx *= 0.92; this.physics(e, dt); this.sync(e); return; }
+    if (e.dead) { e.vx *= 0.92; this.step(e, dt); this.sync(e); return; }
     e.cd -= dt;
     const dx = p.x - e.x, dist = Math.abs(dx), dy = Math.abs(p.y - e.y);
     const s = e.st;
@@ -544,7 +544,7 @@ export class GameScene extends Phaser.Scene {
         if (e.t <= 0) { e.state = "free"; e.cd = Math.max(e.cd, 0.4); }
         break;
     }
-    this.physics(e, dt);
+    this.step(e, dt);
     this.sync(e);
   }
 
@@ -678,7 +678,7 @@ export class GameScene extends Phaser.Scene {
 
   updateBoss(b: Fighter, dt: number) {
     const p = this.player;
-    if (b.dead) { b.vx *= 0.95; this.physics(b, dt); this.sync(b); return; }
+    if (b.dead) { b.vx *= 0.95; this.step(b, dt); this.sync(b); return; }
     const rage = b.def === CARRASCO_RAGE;
     const dx = p.x - b.x, dist = Math.abs(dx);
     b.cd -= dt;
@@ -768,7 +768,7 @@ export class GameScene extends Phaser.Scene {
         if (b.t <= 0) { b.state = "free"; b.cd = 0.6 + Math.random() * 0.5; }
         break;
     }
-    this.physics(b, dt);
+    this.step(b, dt);
     this.sync(b);
   }
 }
