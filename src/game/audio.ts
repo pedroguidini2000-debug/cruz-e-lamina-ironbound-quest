@@ -18,7 +18,7 @@ export class Sound {
     this.master.connect(this.ctx.destination);
     this.musicGain = this.ctx.createGain();
     this.musicGain.gain.value = 0.35 * this.musicVol;
-    this.musicGain.connect(this.master);
+    this.musicGain.connect(this.ctx.destination);
   }
 
   setMusic(v: number) { this.musicVol = v; if (this.musicGain) this.musicGain.gain.value = 0.35 * v; }
@@ -28,7 +28,7 @@ export class Sound {
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5 * this.sfxVol;
   }
 
   private noise(dur: number, freq: number, q: number, vol: number, sweep = 1, dest?: AudioNode) {
