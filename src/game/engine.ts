@@ -1,3 +1,4 @@
+export const settings = { difficulty: 1 };
 import Phaser from "phaser";
 import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, type CharacterDef } from "./art/characters";
 import type { EnemyKind, LevelDef } from "./levels";
@@ -451,6 +452,7 @@ export class GameScene extends Phaser.Scene {
   freeze(ms: number) { this.hitstop = ms; this.anims.pauseAll(); }
 
   damagePlayer(dmg: number, fromX: number, knock = 120) {
+    dmg *= settings.difficulty;
     const p = this.player;
     if (p.dead || p.inv > 0 || this.ended) return;
     const facing = (fromX - p.x) * p.face > 0;
