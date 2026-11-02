@@ -14,12 +14,17 @@ export class Sound {
     const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new C();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.5;
+    this.master.gain.value = 0.5 * this.sfxVol;
     this.master.connect(this.ctx.destination);
     this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = 0.35;
+    this.musicGain.gain.value = 0.35 * this.musicVol;
     this.musicGain.connect(this.master);
   }
+
+  setMusic(v: number) { this.musicVol = v; if (this.musicGain) this.musicGain.gain.value = 0.35 * v; }
+  setSfx(v: number) { this.sfxVol = v; if (this.master) this.master.gain.value = 0.5 * v; }
+  musicVol = 1;
+  sfxVol = 1;
 
   toggleMute() {
     this.muted = !this.muted;
