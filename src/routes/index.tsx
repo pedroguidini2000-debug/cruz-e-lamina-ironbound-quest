@@ -1,24 +1,27 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, ClientOnly } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+const Game = lazy(() => import("@/components/Game"));
+
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Entre a Cruz e a Espada — OGuida Produções" },
+      { name: "description", content: "Hack and slash 2D em pixel art: lute como Malik contra os cruzados nas muralhas de Al-Qadir." },
+      { property: "og:title", content: "Entre a Cruz e a Espada" },
+      { property: "og:description", content: "Hack and slash 2D em pixel art ambientado nas cruzadas." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const fallback = <div className="flex h-screen items-center justify-center bg-background font-pixel text-primary">Carregando...</div>;
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <ClientOnly fallback={fallback}>
+      <Suspense fallback={fallback}><Game /></Suspense>
+    </ClientOnly>
   );
 }

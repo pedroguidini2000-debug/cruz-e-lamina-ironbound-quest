@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from "react";
+import type Phaser from "phaser";
+import { LEVELS } from "@/game/levels";
+import { sound } from "@/game/audio";
+import bgCity from "@/assets/bg-city.jpg";
+import portrait from "@/assets/malik-portrait.jpg";
+
+type Screen = "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number } };
+
+const KEYMAP: Record<string, string> = {
+  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+  ArrowUp: "jump", KeyW: "jump", Space: "jump", KeyJ: "atk", KeyK: "heavy",
+  KeyL: "dash", ShiftLeft: "dash", ArrowDown: "block", KeyS: "block",
+};
+const SAVE = "ecee-save";
+
+export default function Game() {
+  const host = useRef<HTMLDivElement>(null);
+  const game = useRef<Phaser.Game | null>(null);
+  const [screen, setScreen] = useState<Screen>("menu");
+  const [lvl, setLvl] = useState(0);
+  const [unlocked, setUnlocked] = useState(1);
+  const [paused, setPaused] = useState(false);
+  const [hud, setHud] = useState<Hud | null>(null);
+  const inputRef = useRef<Record<string, boolean> | null>(null);
+
+  useEffect(() => {
+    const v = Number(localStorage.getItem(SAVE) || 1);
+    setUnlocked(Math.min(LEVELS.length, Math.max(1, v)));
+  }, []);
+
+  const stop = () => { game.current?.destroy(true); game.current = null; };
+
+  useEffect(() => {
+    if (screen !== "play" || !host.current) return;
+    let alive = true;
+    import("@/game/engine").then(({ createGame, input }) => {
+      if (!alive || !host.current) return;
+      inputRef.current = input as unknown as Record<string, boolean>;
+      game.current = createGame(host.current, LEVELS[lvl]!, {
+        hud: (h) => setHud({ ...h, boss: h.boss ? { ...h.boss } : null }),
+        complete: () => {
+          const next = lvl + 2;
+          if (next > unlockedRef.current) { localStorage.setItem(SAVE, String(Math.min(next, LEVELS.length))); setUnlocked(Math.min(next, LEVELS.length)); }
+          setTimeout(() => { stop(); setScreen(lvl + 1 >= LEVELS.length ? "victory" : "complete"); }, 1200);
+        },
+        over: () => setTimeout(() => { stop(); setScreen("over"); }, 1200),
+      }, sound);
+    });
+    return () => { alive = false; stop(); };
+  }, [screen, lvl]);
+
+  const unlockedRef = useRef(unlocked);
+  unlockedRef.current = unlocked;
+
+  useEffect(() => {
+    const set = (e: KeyboardEvent, v: boolean) => {
+      if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") togglePause(); return; }
+      const k = KEYMAP[e.code];
+      if (k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
+    };
+    const d = (e: KeyboardEvent) => set(e, true), u = (e: KeyboardEvent) => set(e, false);
+    window.addEventListener("keydown", d); window.addEventListener("keyup", u);
+    return () => { window.removeEventListener("keydown", d); window.removeEventListener("keyup", u); };
+  });
+
+  const togglePause = () => {
+    const g = game.current; if (!g) return;
+    setPaused((p) => {
+      if (p) g.scene.resume("game"); else g.scene.pause("game");
+      return !p;
+    });
+  };
+
+  const start = (i: number) => { sound.init(); sound.startMusic(); setLvl(i); setPaused(false); setHud(null); setScreen("intro"); };
+  const level = LEVELS[lvl]!;
+
+  const touch = (k: string) => ({
+    onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); if (inputRef.current) inputRef.current[k] = true; },
+    onPointerUp: () => { if (inputRef.current) inputRef.current[k] = false; },
+    onPointerLeave: () => { if (inputRef.current) inputRef.current[k] = false; },
+  });
+
+  return (
+    <div className="relative h-screen w-full overflow-hidden bg-background text-foreground select-none">
+      {screen === "play" && (
+        <>
+          <div ref={host} className="absolute inset-0 [&_canvas]:[image-rendering:pixelated]" />
+          {hud && (
+            <div className="pointer-events-none absolute left-0 right-0 top-0 flex items-start gap-3 p-3">
+              <img src={portrait} alt="Malik" className="h-14 w-14 border-2 border-primary object-cover [image-rendering:pixelated]" />
+              <div className="w-48 space-y-1 sm:w-64">
+                <Bar v={hud.hp / hud.maxHp} cls="bg-destructive" />
+                <Bar v={hud.en / 100} cls="bg-accent" />
+                <div className="font-pixel text-xs text-primary">{hud.wave}{hud.combo > 1 && ` · COMBO x${hud.combo}`}</div>
+              </div>
+              <button className="pointer-events-auto ml-auto border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={togglePause}>II</button>
+            </div>
+          )}
+          {hud?.boss && (
+            <div className="pointer-events-none absolute bottom-24 left-1/2 w-[80%] max-w-xl -translate-x-1/2 sm:bottom-6">
+              <div className="mb-1 text-center font-pixel text-xs text-primary">O CARRASCO DE FERRO</div>
+              <Bar v={hud.boss.hp / hud.boss.max} cls="bg-destructive" tall />
+            </div>
+          )}
+          <div className="absolute bottom-3 left-3 flex gap-2 md:hidden">
+            <Pad {...touch("left")}>◀</Pad><Pad {...touch("block")}>▼</Pad><Pad {...touch("right")}>▶</Pad>
+          </div>
+          <div className="absolute bottom-3 right-3 grid grid-cols-2 gap-2 md:hidden">
+            <Pad {...touch("dash")}>ESQ</Pad><Pad {...touch("jump")}>PUL</Pad>
+            <Pad {...touch("heavy")}>FOR</Pad><Pad {...touch("atk")}>ATK</Pad>
+          </div>
+          {paused && (
+            <Overlay>
+              <h2 className="font-pixel text-2xl text-primary">PAUSA</h2>
+              <Btn onClick={togglePause}>Continuar</Btn>
+              <Btn onClick={() => { stop(); setPaused(false); setScreen("menu"); }}>Menu</Btn>
+            </Overlay>
+          )}
+        </>
+      )}
+
+      {screen === "menu" && (
+        <Overlay bg={bgCity}>
+          <p className="font-pixel text-[10px] tracking-widest text-muted-foreground">OGUIDA PRODUÇÕES APRESENTA</p>
+          <h1 className="text-center font-pixel text-3xl leading-tight text-primary drop-shadow-[0_4px_0_hsl(0_0%_0%)] sm:text-5xl">ENTRE A CRUZ<br />E A ESPADA</h1>
+          <div className="mt-4 flex flex-col gap-2">
+            {LEVELS.map((l, i) => (
+              <Btn key={l.id} disabled={i + 1 > unlocked} onClick={() => start(i)}>
+                {l.subtitle}: {l.name} {i + 1 > unlocked && "🔒"}
+              </Btn>
+            ))}
+          </div>
+          <p className="mt-4 max-w-md text-center text-xs text-muted-foreground">
+            Mover: A/D ou setas · Pular: W/Espaço · Atacar: J · Forte: K · Esquiva: L/Shift · Defender: S (no tempo certo = contra-ataque) · Pausa: Esc
+          </p>
+        </Overlay>
+      )}
+
+      {screen === "intro" && (
+        <Overlay bg={level.bg}>
+          <p className="font-pixel text-xs text-muted-foreground">{level.subtitle}</p>
+          <h2 className="text-center font-pixel text-2xl text-primary sm:text-4xl">{level.name}</h2>
+          <p className="max-w-lg text-center text-sm">{level.intro}</p>
+          <Btn onClick={() => setScreen("play")}>Lutar</Btn>
+        </Overlay>
+      )}
+
+      {screen === "complete" && (
+        <Overlay>
+          <h2 className="font-pixel text-2xl text-primary">FASE CONCLUÍDA</h2>
+          <Btn onClick={() => start(lvl + 1)}>Próxima fase</Btn>
+          <Btn onClick={() => setScreen("menu")}>Menu</Btn>
+        </Overlay>
+      )}
+      {screen === "over" && (
+        <Overlay>
+          <h2 className="font-pixel text-2xl text-destructive">MALIK CAIU</h2>
+          <Btn onClick={() => start(lvl)}>Tentar de novo</Btn>
+          <Btn onClick={() => setScreen("menu")}>Menu</Btn>
+        </Overlay>
+      )}
+      {screen === "victory" && (
+        <Overlay>
+          <h2 className="text-center font-pixel text-2xl text-primary">O CARRASCO CAIU</h2>
+          <p className="max-w-md text-center text-sm">Al-Qadir respira mais um dia. Mas a guerra entre a cruz e a espada está longe do fim...</p>
+          <Btn onClick={() => setScreen("menu")}>Menu</Btn>
+        </Overlay>
+      )}
+    </div>
+  );
+}
+
+function Bar({ v, cls, tall }: { v: number; cls: string; tall?: boolean }) {
+  return (
+    <div className={`${tall ? "h-4" : "h-3"} w-full border-2 border-border bg-muted`}>
+      <div className={`h-full ${cls} transition-[width]`} style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%` }} />
+    </div>
+  );
+}
+function Overlay({ children, bg }: { children: React.ReactNode; bg?: string }) {
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/80 p-6 backdrop-blur-[1px]"
+      style={bg ? { backgroundImage: `linear-gradient(hsl(0 0% 0% / .55), hsl(0 0% 0% / .75)), url(${bg})`, backgroundSize: "cover", backgroundPosition: "center", imageRendering: "pixelated" } : undefined}>
+      {children}
+    </div>
+  );
+}
+function Btn(p: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button {...p} className="min-w-64 border-2 border-primary bg-card px-5 py-2 font-pixel text-xs text-foreground transition hover:bg-primary hover:text-primary-foreground disabled:opacity-40 disabled:hover:bg-card disabled:hover:text-foreground" />;
+}
+function Pad(p: React.HTMLAttributes<HTMLButtonElement>) {
+  return <button {...p} className="h-14 w-14 touch-none rounded-full border-2 border-primary bg-card/70 font-pixel text-[10px]" />;
+}
