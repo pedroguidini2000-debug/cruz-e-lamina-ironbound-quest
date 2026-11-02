@@ -102,7 +102,7 @@ export class GameScene extends Phaser.Scene {
     this.level = level; this.hooks = hooks; this.sfx = sfx;
   }
 
-  override preload() {
+  preload() {
     this.load.image("bg", this.level.bg);
   }
 
