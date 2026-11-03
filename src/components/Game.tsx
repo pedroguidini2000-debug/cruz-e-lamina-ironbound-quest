@@ -3,9 +3,10 @@ import type Phaser from "phaser";
 import { LEVELS } from "@/game/levels";
 import { sound } from "@/game/audio";
 import bgCity from "@/assets/bg-city.jpg";
+import { Splash, TitleMenu, Options, Credits, Story, WorldMap, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
 import portrait from "@/assets/malik-portrait.jpg";
 
-type Screen = "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Screen = "splash" | "title" | "options" | "credits" | "story" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
 type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number } };
 
 const KEYMAP: Record<string, string> = {
@@ -18,7 +19,7 @@ const SAVE = "ecee-save";
 export default function Game() {
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<Phaser.Game | null>(null);
-  const [screen, setScreen] = useState<Screen>("menu");
+  const [screen, setScreen] = useState<Screen>("splash");
   const [lvl, setLvl] = useState(0);
   const [unlocked, setUnlocked] = useState(1);
   const [paused, setPaused] = useState(false);
@@ -28,7 +29,15 @@ export default function Game() {
   useEffect(() => {
     const v = Number(localStorage.getItem(SAVE) || 1);
     setUnlocked(Math.min(LEVELS.length, Math.max(1, v)));
+    try { const o = JSON.parse(localStorage.getItem("ecee-opts") || "null"); if (o) setOpts(o); } catch {}
   }, []);
+  const [opts, setOpts] = useState<Settings>({ music: 1, sfx: 1, diff: 1 });
+  useEffect(() => {
+    sound.setMusic(opts.music); sound.setSfx(opts.sfx);
+    import("@/game/engine").then((m) => { m.settings.difficulty = DIFFS[opts.diff]!.v; });
+  }, [opts]);
+  const saveOpts = (o: Settings) => { setOpts(o); localStorage.setItem("ecee-opts", JSON.stringify(o)); };
+  const play = () => { sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic(); setScreen(localStorage.getItem("ecee-story") ? "menu" : "story"); };
 
   const stop = () => { game.current?.destroy(true); game.current = null; };
 
@@ -73,7 +82,7 @@ export default function Game() {
     });
   };
 
-  const start = (i: number) => { sound.init(); sound.startMusic(); setLvl(i); setPaused(false); setHud(null); setScreen("intro"); };
+  const start = (i: number) => { sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic(); setLvl(i); setPaused(false); setHud(null); setScreen("intro"); };
   const level = LEVELS[lvl]!;
 
   const touch = (k: string) => ({
@@ -121,22 +130,13 @@ export default function Game() {
         </>
       )}
 
-      {screen === "menu" && (
-        <Overlay bg={bgCity}>
-          <p className="font-pixel text-[10px] tracking-widest text-muted-foreground">OGUIDA PRODUÇÕES APRESENTA</p>
-          <h1 className="text-center font-pixel text-3xl leading-tight text-primary drop-shadow-[0_4px_0_hsl(0_0%_0%)] sm:text-5xl">ENTRE A CRUZ<br />E A ESPADA</h1>
-          <div className="mt-4 flex flex-col gap-2">
-            {LEVELS.map((l, i) => (
-              <Btn key={l.id} disabled={i + 1 > unlocked} onClick={() => start(i)}>
-                {l.subtitle}: {l.name} {i + 1 > unlocked && "🔒"}
-              </Btn>
-            ))}
-          </div>
-          <p className="mt-4 max-w-md text-center text-xs text-muted-foreground">
-            Mover: A/D ou setas · Pular: W/Espaço · Atacar: J · Forte: K · Esquiva: L/Shift · Defender: S (no tempo certo = contra-ataque) · Pausa: Esc
-          </p>
-        </Overlay>
-      )}
+      <style>{FX_CSS}</style>
+      {screen === "splash" && <Splash onDone={() => setScreen("title")} />}
+      {screen === "title" && <TitleMenu bg={bgCity} onPlay={play} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} />}
+      {screen === "options" && <Options s={opts} set={saveOpts} onBack={() => setScreen("title")} />}
+      {screen === "credits" && <Credits onBack={() => setScreen("title")} />}
+      {screen === "story" && <Story onDone={() => { localStorage.setItem("ecee-story", "1"); setScreen("menu"); }} />}
+      {screen === "menu" && <WorldMap unlocked={unlocked} onPick={start} onBack={() => setScreen("title")} onStory={() => setScreen("story")} />}
 
       {screen === "intro" && (
         <Overlay bg={level.bg}>
