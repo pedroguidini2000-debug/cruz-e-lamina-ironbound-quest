@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LEVELS } from "@/game/levels";
 import worldMap from "@/assets/world-map.jpg";
 import story1 from "@/assets/story-1.jpg";
@@ -13,7 +13,7 @@ export const FX_CSS = `
 @keyframes fx-zoom { from{transform:scale(1.15)} to{transform:scale(1)} }
 @keyframes fx-pan { from{transform:scale(1.12) translateX(2%)} to{transform:scale(1.12) translateX(-2%)} }
 @keyframes fx-pulse { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.25)} }
-@keyframes fx-scroll { from{transform:translateY(60vh)} to{transform:translateY(-100%)} }
+@keyframes fx-scroll { from{transform:translateY(16vh)} to{transform:translateY(-105%)} }
 @keyframes fx-ember { from{transform:translateY(0);opacity:1} to{transform:translateY(-110vh);opacity:0} }
 @keyframes fx-blink { 50%{opacity:0} }
 .fx-px{image-rendering:pixelated}
@@ -85,18 +85,21 @@ export function TitleMenu({ bg, onPlay, onOptions, onCredits }: { bg: string; on
 export type Settings = { music: number; sfx: number; diff: number };
 export const DIFFS = [{ label: "FÁCIL", v: 0.6 }, { label: "NORMAL", v: 1 }, { label: "DIFÍCIL", v: 1.5 }];
 
-export function Options({ s, set, onBack }: { s: Settings; set: (s: Settings) => void; onBack: () => void }) {
-  const Slider = ({ label, k }: { label: string; k: "music" | "sfx" }) => (
+function VolSlider({ label, v, onChange }: { label: string; v: number; onChange: (n: number) => void }) {
+  return (
     <label className="flex w-72 flex-col gap-2 font-pixel text-xs">
-      <span>{label}: {Math.round(s[k] * 100)}%</span>
-      <input type="range" min={0} max={1} step={0.05} value={s[k]} onChange={(e) => set({ ...s, [k]: Number(e.target.value) })} className="accent-primary" />
+      <span>{label}: {Math.round(v * 100)}%</span>
+      <input type="range" min={0} max={1} step={0.05} value={v} onChange={(e) => onChange(Number(e.target.value))} className="accent-primary" />
     </label>
   );
+}
+
+export function Options({ s, set, onBack }: { s: Settings; set: (s: Settings) => void; onBack: () => void }) {
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 bg-background p-6" style={{ animation: "fx-in .5s both" }}>
       <h2 className="font-pixel text-2xl text-primary">OPÇÕES</h2>
-      <Slider label="MÚSICA" k="music" />
-      <Slider label="EFEITOS" k="sfx" />
+      <VolSlider label="MÚSICA" v={s.music} onChange={(n) => set({ ...s, music: n })} />
+      <VolSlider label="EFEITOS" v={s.sfx} onChange={(n) => set({ ...s, sfx: n })} />
       <div className="flex flex-col items-center gap-2">
         <span className="font-pixel text-xs">DIFICULDADE</span>
         <div className="flex gap-2">
@@ -119,23 +122,34 @@ const ROLES = [
 ];
 
 export function Credits({ onBack }: { onBack: () => void }) {
+  const roll = useRef<HTMLDivElement>(null);
+  const [dur, setDur] = useState(10);
+  useEffect(() => {
+    const el = roll.current;
+    if (!el) return;
+    setDur(Math.max(8, Math.min(15, (el.offsetHeight + window.innerHeight) / 200)));
+  }, []);
   return (
     <div className="absolute inset-0 z-10 overflow-hidden bg-background">
       <Embers n={25} />
-      <div className="absolute inset-x-0 top-0 flex flex-col items-center gap-8 p-6 text-center" style={{ animation: "fx-scroll 35s linear infinite" }}>
-        <img src={portrait} alt="Malik" className="fx-px h-24 w-24 border-2 border-primary object-cover" />
-        <h2 className="font-pixel text-2xl text-primary">ENTRE A CRUZ E A ESPADA</h2>
-        <p className="font-pixel text-xs text-muted-foreground">UMA PRODUÇÃO OGUIDA PRODUÇÕES</p>
-        {ROLES.map((r) => (
-          <div key={r}>
-            <p className="font-pixel text-[10px] text-muted-foreground">{r.toUpperCase()}</p>
-            <p className="mt-2 font-pixel text-sm text-primary">PEDRO GUIDINI</p>
-          </div>
-        ))}
-        <p className="max-w-sm text-xs italic text-muted-foreground">Feito para fins educacionais.<br />Ass: Pedro Guidini</p>
-        <p className="font-pixel text-xs">OBRIGADO POR JOGAR</p>
+      <div className="absolute inset-x-0 top-0 z-[5] flex flex-col items-center gap-2 bg-gradient-to-b from-background via-background/95 to-transparent px-5 pb-10 pt-5 text-center" style={{ animation: "fx-in .5s ease-out both" }}>
+        <img src={portrait} alt="Malik" className="fx-px h-16 w-16 border-2 border-primary object-cover" />
+        <h2 className="font-pixel text-sm text-primary sm:text-lg">ENTRE A CRUZ E A ESPADA</h2>
+        <p className="font-pixel text-[9px] text-muted-foreground">UMA PRODUÇÃO OGUIDA PRODUÇÕES</p>
       </div>
-      <button onClick={onBack} className="absolute right-3 top-3 z-10 border-2 border-primary bg-card px-3 py-2 font-pixel text-[10px]">VOLTAR</button>
+      <div className="absolute inset-x-0 bottom-0 top-40 overflow-hidden">
+        <div ref={roll} className="flex flex-col items-center gap-4 px-6 pb-10 text-center" style={{ animation: `fx-scroll ${dur}s linear infinite` }}>
+          {ROLES.map((r) => (
+            <div key={r}>
+              <p className="font-pixel text-[9px] text-muted-foreground">{r.toUpperCase()}</p>
+              <p className="mt-1 font-pixel text-sm text-primary">PEDRO GUIDINI</p>
+            </div>
+          ))}
+          <p className="max-w-sm text-xs italic text-muted-foreground">Feito para fins educacionais.<br />Ass: Pedro Guidini</p>
+          <p className="font-pixel text-xs">OBRIGADO POR JOGAR</p>
+        </div>
+      </div>
+      <button onClick={onBack} className="absolute right-3 top-3 z-20 border-2 border-primary bg-card px-3 py-2 font-pixel text-[10px]">VOLTAR</button>
     </div>
   );
 }
