@@ -13,7 +13,7 @@ export const FX_CSS = `
 @keyframes fx-zoom { from{transform:scale(1.15)} to{transform:scale(1)} }
 @keyframes fx-pan { from{transform:scale(1.12) translateX(2%)} to{transform:scale(1.12) translateX(-2%)} }
 @keyframes fx-pulse { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.25)} }
-@keyframes fx-scroll { from{transform:translateY(100%)} to{transform:translateY(-100%)} }
+@keyframes fx-scroll { from{transform:translateY(60vh)} to{transform:translateY(-100%)} }
 @keyframes fx-ember { from{transform:translateY(0);opacity:1} to{transform:translateY(-110vh);opacity:0} }
 @keyframes fx-blink { 50%{opacity:0} }
 .fx-px{image-rendering:pixelated}
@@ -120,9 +120,9 @@ const ROLES = [
 
 export function Credits({ onBack }: { onBack: () => void }) {
   return (
-    <div className="absolute inset-0 z-10 overflow-hidden bg-background" onClick={onBack}>
+    <div className="absolute inset-0 z-10 overflow-hidden bg-background">
       <Embers n={25} />
-      <div className="absolute inset-x-0 top-0 flex flex-col items-center gap-8 p-6 text-center" style={{ animation: "fx-scroll 40s linear infinite" }}>
+      <div className="absolute inset-x-0 top-0 flex flex-col items-center gap-8 p-6 text-center" style={{ animation: "fx-scroll 35s linear infinite" }}>
         <img src={portrait} alt="Malik" className="fx-px h-24 w-24 border-2 border-primary object-cover" />
         <h2 className="font-pixel text-2xl text-primary">ENTRE A CRUZ E A ESPADA</h2>
         <p className="font-pixel text-xs text-muted-foreground">UMA PRODUÇÃO OGUIDA PRODUÇÕES</p>
@@ -135,7 +135,7 @@ export function Credits({ onBack }: { onBack: () => void }) {
         <p className="max-w-sm text-xs italic text-muted-foreground">Feito para fins educacionais.<br />Ass: Pedro Guidini</p>
         <p className="font-pixel text-xs">OBRIGADO POR JOGAR</p>
       </div>
-      <button onClick={onBack} className="absolute right-3 top-3 border-2 border-primary bg-card px-3 py-2 font-pixel text-[10px]">VOLTAR</button>
+      <button onClick={onBack} className="absolute right-3 top-3 z-10 border-2 border-primary bg-card px-3 py-2 font-pixel text-[10px]">VOLTAR</button>
     </div>
   );
 }
