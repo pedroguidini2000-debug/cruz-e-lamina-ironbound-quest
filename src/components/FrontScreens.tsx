@@ -85,18 +85,21 @@ export function TitleMenu({ bg, onPlay, onOptions, onCredits }: { bg: string; on
 export type Settings = { music: number; sfx: number; diff: number };
 export const DIFFS = [{ label: "FÁCIL", v: 0.6 }, { label: "NORMAL", v: 1 }, { label: "DIFÍCIL", v: 1.5 }];
 
-export function Options({ s, set, onBack }: { s: Settings; set: (s: Settings) => void; onBack: () => void }) {
-  const Slider = ({ label, k }: { label: string; k: "music" | "sfx" }) => (
+function VolSlider({ label, v, onChange }: { label: string; v: number; onChange: (n: number) => void }) {
+  return (
     <label className="flex w-72 flex-col gap-2 font-pixel text-xs">
-      <span>{label}: {Math.round(s[k] * 100)}%</span>
-      <input type="range" min={0} max={1} step={0.05} value={s[k]} onChange={(e) => set({ ...s, [k]: Number(e.target.value) })} className="accent-primary" />
+      <span>{label}: {Math.round(v * 100)}%</span>
+      <input type="range" min={0} max={1} step={0.05} value={v} onChange={(e) => onChange(Number(e.target.value))} className="accent-primary" />
     </label>
   );
+}
+
+export function Options({ s, set, onBack }: { s: Settings; set: (s: Settings) => void; onBack: () => void }) {
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 bg-background p-6" style={{ animation: "fx-in .5s both" }}>
       <h2 className="font-pixel text-2xl text-primary">OPÇÕES</h2>
-      <Slider label="MÚSICA" k="music" />
-      <Slider label="EFEITOS" k="sfx" />
+      <VolSlider label="MÚSICA" v={s.music} onChange={(n) => set({ ...s, music: n })} />
+      <VolSlider label="EFEITOS" v={s.sfx} onChange={(n) => set({ ...s, sfx: n })} />
       <div className="flex flex-col items-center gap-2">
         <span className="font-pixel text-xs">DIFICULDADE</span>
         <div className="flex gap-2">
