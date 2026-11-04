@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { LEVELS } from "@/game/levels";
 import worldMap from "@/assets/world-map.jpg";
+import worldMap2 from "@/assets/world-map-2.jpg";
+import bgHarbor from "@/assets/bg-harbor.jpg";
+import bgFortress from "@/assets/bg-fortress.jpg";
 import story1 from "@/assets/story-1.jpg";
 import story2 from "@/assets/story-2.jpg";
 import story3 from "@/assets/story-3.jpg";
@@ -66,7 +69,7 @@ const Btn = (p: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button {...p} className="min-w-64 border-2 border-primary bg-card/90 px-5 py-3 font-pixel text-xs text-foreground transition hover:translate-x-1 hover:bg-primary hover:text-primary-foreground disabled:opacity-40" />
 );
 
-export function TitleMenu({ bg, onPlay, onOptions, onCredits }: { bg: string; onPlay: () => void; onOptions: () => void; onCredits: () => void }) {
+export function TitleMenu({ bg, onPlay, onOptions, onCredits, onHistory }: { bg: string; onPlay: () => void; onOptions: () => void; onCredits: () => void; onHistory: () => void }) {
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 overflow-hidden p-6">
       <div className="fx-px absolute inset-0" style={{ backgroundImage: `linear-gradient(hsl(0 0% 0% / .5), hsl(0 0% 0% / .8)), url(${bg})`, backgroundSize: "cover", backgroundPosition: "center", animation: "fx-pan 20s ease-in-out infinite alternate" }} />
@@ -75,6 +78,7 @@ export function TitleMenu({ bg, onPlay, onOptions, onCredits }: { bg: string; on
         <p className="font-pixel text-[10px] tracking-widest text-muted-foreground">OGUIDA PRODUÇÕES APRESENTA</p>
         <h1 className="mb-6 text-center font-pixel text-3xl leading-tight text-primary drop-shadow-[0_4px_0_hsl(0_0%_0%)] sm:text-5xl">ENTRE A CRUZ<br />E A ESPADA</h1>
         <Btn onClick={onPlay}>▶ JOGAR</Btn>
+        <Btn onClick={onHistory}>📜 HISTÓRIA</Btn>
         <Btn onClick={onOptions}>⚙ OPÇÕES</Btn>
         <Btn onClick={onCredits}>★ CRÉDITOS</Btn>
       </div>
@@ -185,20 +189,34 @@ export function Story({ onDone }: { onDone: () => void }) {
   );
 }
 
-const PINS = [{ x: 17, y: 40 }, { x: 49, y: 48 }, { x: 82, y: 55 }];
+const MAPS = [
+  { img: worldMap, title: "ATO I · AL-QADIR", pins: [{ x: 17, y: 40 }, { x: 49, y: 48 }, { x: 82, y: 55 }] },
+  { img: worldMap2, title: "ATO II · O CERCO DE ACRE", pins: [{ x: 16, y: 45 }, { x: 50, y: 32 }, { x: 84, y: 48 }] },
+];
 
 export function WorldMap({ unlocked, onPick, onBack, onStory }: { unlocked: number; onPick: (i: number) => void; onBack: () => void; onStory: () => void }) {
   const [sel, setSel] = useState(Math.min(unlocked, LEVELS.length) - 1);
+  const [act, setAct] = useState(sel >= 3 ? 1 : 0);
   const l = LEVELS[sel]!;
+  const m = MAPS[act]!;
+  const switchAct = (a: number) => { setAct(a); setSel(Math.min(a * 3 + 2, Math.max(a * 3, unlocked - 1))); };
   return (
-    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background p-3" style={{ animation: "fx-in .5s both" }}>
-      <h2 className="font-pixel text-lg text-primary">MAPA DE AL-QADIR</h2>
-      <div className="relative w-full max-w-4xl border-4 border-primary">
-        <img src={worldMap} alt="Mapa" width={1536} height={864} className="fx-px block w-full" />
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 overflow-y-auto bg-background p-3" style={{ animation: "fx-in .5s both" }}>
+      <div className="flex gap-2">
+        {MAPS.map((mm, a) => (
+          <button key={a} disabled={a * 3 + 1 > unlocked} onClick={() => switchAct(a)}
+            className={`border-2 border-primary px-3 py-2 font-pixel text-[10px] disabled:opacity-40 ${act === a ? "bg-primary text-primary-foreground" : "bg-card"}`}>
+            {a * 3 + 1 > unlocked ? "🔒 " : ""}{mm.title}
+          </button>
+        ))}
+      </div>
+      <div key={act} className="relative w-full max-w-4xl border-4 border-primary" style={{ animation: "fx-in .5s both" }}>
+        <img src={m.img} alt="Mapa" width={1536} height={864} className="fx-px block w-full" />
         <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <polyline points={PINS.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="hsl(var(--primary))" strokeWidth=".6" strokeDasharray="1.5 1.5" />
+          <polyline points={m.pins.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="hsl(var(--primary))" strokeWidth=".6" strokeDasharray="1.5 1.5" />
         </svg>
-        {PINS.map((p, i) => {
+        {m.pins.map((p, j) => {
+          const i = act * 3 + j;
           const locked = i + 1 > unlocked;
           return (
             <button key={i} disabled={locked} onClick={() => setSel(i)}
@@ -215,8 +233,41 @@ export function WorldMap({ unlocked, onPick, onBack, onStory }: { unlocked: numb
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         <button onClick={onBack} className="border-2 border-primary bg-card px-4 py-2 font-pixel text-[10px]">VOLTAR</button>
-        <button onClick={onStory} className="border-2 border-primary bg-card px-4 py-2 font-pixel text-[10px]">HISTÓRIA</button>
+        <button onClick={onStory} className="border-2 border-primary bg-card px-4 py-2 font-pixel text-[10px]">PRÓLOGO</button>
         <button onClick={() => onPick(sel)} className="border-2 border-primary bg-primary px-6 py-2 font-pixel text-[10px] text-primary-foreground">LUTAR ▶</button>
+      </div>
+    </div>
+  );
+}
+
+const HISTORY = [
+  { img: bgArmy, title: "AS CRUZADAS (1096–1291)", text: "As Cruzadas foram uma série de expedições militares convocadas pela Igreja Católica. Em 1095, o Papa Urbano II, no Concílio de Clermont, chamou os cristãos da Europa a tomar Jerusalém, cidade sagrada para cristãos, muçulmanos e judeus. Durante quase dois séculos, exércitos europeus atravessaram o mar para lutar no Levante — a faixa de terra que hoje inclui Israel, Palestina, Líbano e Síria." },
+  { img: story1, title: "OS ESTADOS CRUZADOS", text: "A Primeira Cruzada tomou Jerusalém em 1099, num massacre que marcou a memória da região. Os cruzados fundaram reinos como o Reino Latino de Jerusalém, o Condado de Trípoli e o Principado de Antioquia. Ordens militares-religiosas surgiram para defendê-los: os Templários e os Hospitalários, monges que juravam pobreza e empunhavam espadas." },
+  { img: story2, title: "BALDUÍNO IV, O REI LEPROSO", text: "Balduíno IV assumiu o trono de Jerusalém em 1174, com apenas 13 anos, já doente de hanseníase (lepra). Mesmo com o corpo se desfazendo, liderou seus homens e venceu Saladino na Batalha de Montgisard (1177). Era respeitado até por seus inimigos e tentou manter tréguas frágeis. Morreu em 1185, aos 24 anos, e com ele se foi o equilíbrio do reino." },
+  { img: story3, title: "SALADINO E HATTIN", text: "Saladino (Salah ad-Din), sultão do Egito e da Síria, uniu o mundo muçulmano. Em 1187, na Batalha de Hattin, destruiu o exército cruzado e retomou Jerusalém — poupando grande parte da população, ao contrário do massacre de 1099. A Terceira Cruzada, com Ricardo Coração de Leão, recuperou Acre em 1191, mas não Jerusalém." },
+  { img: bgFortress, title: "CRUZ E CRESCENTE", text: "A relação entre cristãos e muçulmanos foi de guerra, mas também de comércio, tréguas e trocas de conhecimento. Médicos, mercadores e tradutores circulavam entre os dois mundos. Ainda assim, a desconfiança religiosa, os massacres de ambos os lados e a disputa pela Terra Santa criaram feridas que atravessaram os séculos." },
+  { img: bgHarbor, title: "A QUEDA DE ACRE (1291)", text: "Acre era a última grande fortaleza cruzada. Em abril de 1291, o sultão mameluco al-Ashraf Khalil cercou a cidade com um enorme exército e máquinas de cerco. Após seis semanas, as muralhas caíram em 18 de maio. Templários resistiram na sua torre até ela desabar. Os sobreviventes fugiram de barco pelo porto. Era o fim dos Estados Cruzados no Oriente." },
+  { img: worldMap, title: "SOBRE ESTE JOGO", text: "Malik, Al-Qadir e o Carrasco de Ferro são personagens fictícios, inspirados nesse período. O jogo foi criado para fins educacionais: conhecer a história é entender que, entre a cruz e a espada, havia pessoas comuns tentando sobreviver." },
+];
+
+export function History({ onBack }: { onBack: () => void }) {
+  const [i, setI] = useState(0);
+  const h = HISTORY[i]!;
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col items-center gap-3 overflow-y-auto bg-background p-4" style={{ animation: "fx-in .5s both" }}>
+      <h2 className="font-pixel text-lg text-primary">HISTÓRIA DAS CRUZADAS</h2>
+      <div key={i} className="w-full max-w-3xl overflow-hidden border-4 border-primary" style={{ animation: "fx-in .6s both" }}>
+        <img src={h.img} alt={h.title} width={1536} height={864} className="fx-px aspect-[21/9] w-full object-cover" style={{ animation: "fx-zoom 8s ease-out forwards" }} />
+      </div>
+      <div key={`t${i}`} className="max-w-3xl space-y-2" style={{ animation: "fx-in .6s .15s both" }}>
+        <p className="font-pixel text-xs text-primary sm:text-sm">{h.title}</p>
+        <p className="text-sm leading-relaxed text-foreground">{h.text}</p>
+      </div>
+      <div className="mt-auto flex flex-wrap items-center justify-center gap-2 pb-2">
+        <button onClick={onBack} className="border-2 border-primary bg-card px-4 py-2 font-pixel text-[10px]">VOLTAR</button>
+        <button disabled={i === 0} onClick={() => setI(i - 1)} className="border-2 border-primary bg-card px-4 py-2 font-pixel text-[10px] disabled:opacity-40">◀</button>
+        <span className="font-pixel text-[10px] text-muted-foreground">{i + 1}/{HISTORY.length}</span>
+        <button disabled={i === HISTORY.length - 1} onClick={() => setI(i + 1)} className="border-2 border-primary bg-primary px-4 py-2 font-pixel text-[10px] text-primary-foreground disabled:opacity-40">▶</button>
       </div>
     </div>
   );
