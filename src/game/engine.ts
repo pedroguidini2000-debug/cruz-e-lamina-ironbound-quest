@@ -1,4 +1,16 @@
 export const settings = { difficulty: 1 };
+/** Persistent progression: coins + merchant upgrades (saved in localStorage). */
+export const progress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
+const PKEY = "ecee-progress";
+export function loadProgress() {
+  try { Object.assign(progress, JSON.parse(localStorage.getItem(PKEY) || "{}")); } catch { /* ignore */ }
+}
+export function saveProgress() { localStorage.setItem(PKEY, JSON.stringify(progress)); }
+export const SHOP = [
+  { id: "potion", name: "Poção de Cura", desc: "Recupera 50 de vida (use com Q)", price: 15 },
+  { id: "vigor", name: "Elixir de Vigor", desc: "+20 de vida máxima permanente", price: 45 },
+  { id: "blade", name: "Afiar a Cimitarra", desc: "+15% de dano permanente", price: 60 },
+] as const;
 import Phaser from "phaser";
 import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, type CharacterDef } from "./art/characters";
 import type { EnemyKind, LevelDef } from "./levels";
@@ -10,7 +22,7 @@ const GROUND = 236;
 const GRAV = 900;
 
 /** Shared input state, written by keyboard and touch buttons. */
-export const input = { left: false, right: false, jump: false, atk: false, heavy: false, dash: false, block: false };
+export const input = { left: false, right: false, jump: false, atk: false, heavy: false, dash: false, block: false, interact: false, potion: false };
 type Key = keyof typeof input;
 
 export interface HudState {
@@ -20,12 +32,20 @@ export interface HudState {
   combo: number;
   wave: string;
   boss: null | { hp: number; max: number };
+  coins: number;
+  potions: number;
+  prompt: string;
 }
 export interface Hooks {
   hud(h: HudState): void;
   complete(): void;
   over(): void;
+  shop(): void;
+  toast(msg: string): void;
 }
+type Plat = { x: number; y: number; w: number };
+interface Crate { x: number; hp: number; img: Phaser.GameObjects.Image; plat: Plat }
+interface House { x: number; used: boolean; img: Phaser.GameObjects.Image }
 
 interface Stats {
   hp: number; dmg: number; speed: number; range: number; cd: number;
@@ -97,6 +117,13 @@ export class GameScene extends Phaser.Scene {
   sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   dust!: Phaser.GameObjects.Particles.ParticleEmitter;
   goArrow!: Phaser.GameObjects.Text;
+  plats: Plat[] = [];
+  crates: Crate[] = [];
+  houses: House[] = [];
+  merchantX = -1;
+  prompt = "";
+  coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vy: number; t: number }[] = [];
+  skyline: Phaser.GameObjects.TileSprite[] = [];
 
   constructor(level: LevelDef, hooks: Hooks, sfx: Sound) {
     super("game");
@@ -129,7 +156,10 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0xff9a2a).fillRect(2, 4, 10, 8); g.fillStyle(0xffe08a).fillRect(4, 6, 6, 6); g.fillStyle(0xff5a1a).fillRect(0, 10, 14, 4);
     g.generateTexture("wave", 14, 14); g.clear();
     g.fillStyle(0x5a0a0a).fillCircle(4, 4, 4); g.fillStyle(0xd02a2a).fillCircle(4, 4, 3); g.fillStyle(0xff9a9a).fillRect(2, 2, 2, 2);
-    g.generateTexture("orb", 8, 8); g.destroy();
+    g.generateTexture("orb", 8, 8); g.clear();
+    g.fillStyle(0x6a4a10).fillCircle(3, 3, 3); g.fillStyle(0xffcc33).fillCircle(3, 3, 2); g.fillStyle(0xfff2a0).fillRect(2, 1, 1, 2);
+    g.generateTexture("coin", 6, 6); g.destroy();
+    this.makeArt();
 
     // --- background (parallax, fills the screen height)
     const img = this.textures.get("bg").getSourceImage() as HTMLImageElement;
@@ -161,6 +191,8 @@ export class GameScene extends Phaser.Scene {
       gr.fillStyle(0x2a1e18).fillRect(p.x + p.w - 7, p.y + 10, 3, GROUND - p.y - 10);
     }
 
+    this.buildWorld();
+
     // --- particles
     this.add.particles(0, 0, "px", {
       x: { min: 0, max: W }, y: H + 4, speedY: { min: -45, max: -15 }, speedX: { min: -12, max: 12 },
@@ -177,7 +209,8 @@ export class GameScene extends Phaser.Scene {
     }).setDepth(9);
 
     // --- player
-    this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: 100, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
+    loadProgress();
+    this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: progress.maxHp, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
     this.player.face = 1;
 
     this.cameras.main.setBounds(0, 0, L, H);
@@ -224,7 +257,7 @@ export class GameScene extends Phaser.Scene {
     f.onGround = false;
     if (f.y >= GROUND) { f.y = GROUND; f.vy = 0; f.onGround = true; }
     else if (f.vy >= 0 && !drop) {
-      for (const p of this.level.platforms) {
+      for (const p of this.plats) {
         if (f.x > p.x && f.x < p.x + p.w && prevY <= p.y + 0.5 && f.y >= p.y) { f.y = p.y; f.vy = 0; f.onGround = true; break; }
       }
     }
@@ -244,7 +277,7 @@ export class GameScene extends Phaser.Scene {
     f.shadow.setAlpha(f.dead ? 0 : 0.35);
   }
   groundBelow(f: Fighter) {
-    for (const p of this.level.platforms) if (f.x > p.x && f.x < p.x + p.w && f.y <= p.y + 1) return p.y;
+    for (const p of this.plats) if (f.x > p.x && f.x < p.x + p.w && f.y <= p.y + 1) return p.y;
     return GROUND;
   }
 
@@ -270,7 +303,9 @@ export class GameScene extends Phaser.Scene {
     this.updateOrbs(dt);
     this.updateWaves();
     this.enemies = this.enemies.filter((e) => e.spr.active);
-    this.bg.tilePositionX = (this.cameras.main.scrollX * 0.35) / this.bgScale;
+    this.bg.tilePositionX = (this.cameras.main.scrollX * 0.15) / this.bgScale;
+    this.skyline.forEach((t, i) => { t.tilePositionX = this.cameras.main.scrollX * (0.3 + i * 0.25); });
+    this.updateWorld(dt);
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     this.prev = { ...input };
     this.pushHud();
@@ -283,8 +318,10 @@ export class GameScene extends Phaser.Scene {
     const h: HudState = {
       hp: Math.max(0, Math.ceil(p.hp)), maxHp: p.max, en: Math.floor(this.energy), combo: this.combo, wave,
       boss: this.boss ? { hp: Math.max(0, Math.ceil(this.boss.hp)), max: this.boss.max } : null,
+      coins: 0, potions: 0, prompt: "",
     };
-    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}`;
+    h.coins = progress.coins; h.potions = progress.potions; h.prompt = this.prompt;
+    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}|${h.coins}|${h.potions}|${h.prompt}|${h.maxHp}`;
     if (key !== this.hudKey) { this.hudKey = key; this.hooks.hud(h); }
   }
 
@@ -401,7 +438,13 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.enemies) {
       if (e.dead || p.hitSet.has(e) || !this.overlap(hb, this.hurtbox(e))) continue;
       p.hitSet.add(e);
-      this.damageEnemy(e, atk.dmg, atk.knock, !!atk.heavy);
+      this.damageEnemy(e, atk.dmg * progress.dmg, atk.knock, !!atk.heavy);
+    }
+    for (const c of this.crates) {
+      if (c.hp <= 0 || p.hitSet.has(c as never)) continue;
+      if (!this.overlap(hb, { x1: c.x - 10, x2: c.x + 10, y1: GROUND - 20, y2: GROUND })) continue;
+      p.hitSet.add(c as never);
+      this.hitCrate(c, atk.heavy ? 2 : 1);
     }
   }
 
@@ -440,6 +483,7 @@ export class GameScene extends Phaser.Scene {
     e.dead = true; e.state = "dead"; e.vx = this.player.face * 120; e.vy = -120;
     this.play(e, "death", true); this.sfx.death();
     if (e.kind === "boss") return this.bossDefeated(e);
+    this.dropCoins(e.x, e.y - 16, e.st.armor ? 5 : 2 + Math.floor(Math.random() * 2));
     if (Math.random() < 0.3) {
       const spr = this.add.image(e.x, e.y - 10, "orb").setDepth(11);
       this.orbs.push({ spr, x: e.x, y: e.y - 10, t: 0 });
@@ -650,7 +694,9 @@ export class GameScene extends Phaser.Scene {
     const L = this.level.length;
     this.arena = [L - W, L];
     this.cameras.main.setBounds(L - W, 0, W, H);
-    const b = this.makeFighter("boss", CARRASCO, L - 70, STATS.boss);
+    const act2 = this.level.act === 2;
+    const b = this.makeFighter("boss", CARRASCO, L - 70, act2 ? { ...STATS.boss, hp: 1200, dmg: 26 } : STATS.boss);
+    if (this.level.bossTint) b.spr.setTint(this.level.bossTint);
     b.face = -1; b.cd = 2.2; b.entered = true; b.state = "intro";
     b.y = -40; b.vy = 0;
     this.enemies.push(b);
