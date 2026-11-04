@@ -122,7 +122,7 @@ export class GameScene extends Phaser.Scene {
   houses: House[] = [];
   merchantX = -1;
   prompt = "";
-  coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vy: number; t: number }[] = [];
+  coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; t: number }[] = [];
   skyline: Phaser.GameObjects.TileSprite[] = [];
 
   constructor(level: LevelDef, hooks: Hooks, sfx: Sound) {
@@ -811,7 +811,7 @@ export class GameScene extends Phaser.Scene {
   dropCoins(x: number, y: number, n: number) {
     for (let i = 0; i < n; i++) {
       const spr = this.add.image(x, y, "coin").setDepth(11);
-      this.coinsFx.push({ spr, x: x + (Math.random() - 0.5) * 10, y, vy: -120 - Math.random() * 80, t: -(Math.random() - 0.5) * 90 });
+      this.coinsFx.push({ spr, x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * 90, vy: -120 - Math.random() * 80, t: 0 });
     }
   }
 
@@ -840,7 +840,7 @@ export class GameScene extends Phaser.Scene {
     // coins: pop out, fall, then fly to Malik
     this.coinsFx = this.coinsFx.filter((c) => {
       c.t += dt;
-      if (c.t < 0.6) { c.vy += GRAV * dt; c.y += c.vy * dt; if (c.y > GROUND - 3) { c.y = GROUND - 3; c.vy *= -0.4; } c.x += c.t; }
+      if (c.t < 0.6) { c.vy += GRAV * dt; c.y += c.vy * dt; if (c.y > GROUND - 3) { c.y = GROUND - 3; c.vy *= -0.4; } c.x += c.vx * dt; }
       else { c.x += (p.x - c.x) * Math.min(1, dt * 10); c.y += (p.y - 20 - c.y) * Math.min(1, dt * 10); }
       c.spr.setPosition(Math.round(c.x), Math.round(c.y));
       if (c.t > 0.6 && Math.abs(c.x - p.x) < 8 && Math.abs(c.y - (p.y - 20)) < 12) {
