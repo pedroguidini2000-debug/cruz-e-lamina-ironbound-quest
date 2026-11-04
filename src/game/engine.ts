@@ -1,4 +1,16 @@
 export const settings = { difficulty: 1 };
+/** Persistent progression: coins + merchant upgrades (saved in localStorage). */
+export const progress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
+const PKEY = "ecee-progress";
+export function loadProgress() {
+  try { Object.assign(progress, JSON.parse(localStorage.getItem(PKEY) || "{}")); } catch { /* ignore */ }
+}
+export function saveProgress() { localStorage.setItem(PKEY, JSON.stringify(progress)); }
+export const SHOP = [
+  { id: "potion", name: "Poção de Cura", desc: "Recupera 50 de vida (use com Q)", price: 15 },
+  { id: "vigor", name: "Elixir de Vigor", desc: "+20 de vida máxima permanente", price: 45 },
+  { id: "blade", name: "Afiar a Cimitarra", desc: "+15% de dano permanente", price: 60 },
+] as const;
 import Phaser from "phaser";
 import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, type CharacterDef } from "./art/characters";
 import type { EnemyKind, LevelDef } from "./levels";
@@ -10,7 +22,7 @@ const GROUND = 236;
 const GRAV = 900;
 
 /** Shared input state, written by keyboard and touch buttons. */
-export const input = { left: false, right: false, jump: false, atk: false, heavy: false, dash: false, block: false };
+export const input = { left: false, right: false, jump: false, atk: false, heavy: false, dash: false, block: false, interact: false, potion: false };
 type Key = keyof typeof input;
 
 export interface HudState {
@@ -20,12 +32,20 @@ export interface HudState {
   combo: number;
   wave: string;
   boss: null | { hp: number; max: number };
+  coins: number;
+  potions: number;
+  prompt: string;
 }
 export interface Hooks {
   hud(h: HudState): void;
   complete(): void;
   over(): void;
+  shop(): void;
+  toast(msg: string): void;
 }
+type Plat = { x: number; y: number; w: number };
+interface Crate { x: number; hp: number; img: Phaser.GameObjects.Image; plat: Plat }
+interface House { x: number; used: boolean; img: Phaser.GameObjects.Image }
 
 interface Stats {
   hp: number; dmg: number; speed: number; range: number; cd: number;
@@ -97,6 +117,13 @@ export class GameScene extends Phaser.Scene {
   sparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   dust!: Phaser.GameObjects.Particles.ParticleEmitter;
   goArrow!: Phaser.GameObjects.Text;
+  plats: Plat[] = [];
+  crates: Crate[] = [];
+  houses: House[] = [];
+  merchantX = -1;
+  prompt = "";
+  coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; t: number }[] = [];
+  skyline: Phaser.GameObjects.TileSprite[] = [];
 
   constructor(level: LevelDef, hooks: Hooks, sfx: Sound) {
     super("game");
@@ -129,7 +156,10 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0xff9a2a).fillRect(2, 4, 10, 8); g.fillStyle(0xffe08a).fillRect(4, 6, 6, 6); g.fillStyle(0xff5a1a).fillRect(0, 10, 14, 4);
     g.generateTexture("wave", 14, 14); g.clear();
     g.fillStyle(0x5a0a0a).fillCircle(4, 4, 4); g.fillStyle(0xd02a2a).fillCircle(4, 4, 3); g.fillStyle(0xff9a9a).fillRect(2, 2, 2, 2);
-    g.generateTexture("orb", 8, 8); g.destroy();
+    g.generateTexture("orb", 8, 8); g.clear();
+    g.fillStyle(0x6a4a10).fillCircle(3, 3, 3); g.fillStyle(0xffcc33).fillCircle(3, 3, 2); g.fillStyle(0xfff2a0).fillRect(2, 1, 1, 2);
+    g.generateTexture("coin", 6, 6); g.destroy();
+    this.makeArt();
 
     // --- background (parallax, fills the screen height)
     const img = this.textures.get("bg").getSourceImage() as HTMLImageElement;
@@ -161,6 +191,8 @@ export class GameScene extends Phaser.Scene {
       gr.fillStyle(0x2a1e18).fillRect(p.x + p.w - 7, p.y + 10, 3, GROUND - p.y - 10);
     }
 
+    this.buildWorld();
+
     // --- particles
     this.add.particles(0, 0, "px", {
       x: { min: 0, max: W }, y: H + 4, speedY: { min: -45, max: -15 }, speedX: { min: -12, max: 12 },
@@ -177,7 +209,8 @@ export class GameScene extends Phaser.Scene {
     }).setDepth(9);
 
     // --- player
-    this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: 100, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
+    loadProgress();
+    this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: progress.maxHp, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
     this.player.face = 1;
 
     this.cameras.main.setBounds(0, 0, L, H);
@@ -224,7 +257,7 @@ export class GameScene extends Phaser.Scene {
     f.onGround = false;
     if (f.y >= GROUND) { f.y = GROUND; f.vy = 0; f.onGround = true; }
     else if (f.vy >= 0 && !drop) {
-      for (const p of this.level.platforms) {
+      for (const p of this.plats) {
         if (f.x > p.x && f.x < p.x + p.w && prevY <= p.y + 0.5 && f.y >= p.y) { f.y = p.y; f.vy = 0; f.onGround = true; break; }
       }
     }
@@ -244,7 +277,7 @@ export class GameScene extends Phaser.Scene {
     f.shadow.setAlpha(f.dead ? 0 : 0.35);
   }
   groundBelow(f: Fighter) {
-    for (const p of this.level.platforms) if (f.x > p.x && f.x < p.x + p.w && f.y <= p.y + 1) return p.y;
+    for (const p of this.plats) if (f.x > p.x && f.x < p.x + p.w && f.y <= p.y + 1) return p.y;
     return GROUND;
   }
 
@@ -270,7 +303,9 @@ export class GameScene extends Phaser.Scene {
     this.updateOrbs(dt);
     this.updateWaves();
     this.enemies = this.enemies.filter((e) => e.spr.active);
-    this.bg.tilePositionX = (this.cameras.main.scrollX * 0.35) / this.bgScale;
+    this.bg.tilePositionX = (this.cameras.main.scrollX * 0.15) / this.bgScale;
+    this.skyline.forEach((t, i) => { t.tilePositionX = this.cameras.main.scrollX * (0.3 + i * 0.25); });
+    this.updateWorld(dt);
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     this.prev = { ...input };
     this.pushHud();
@@ -283,8 +318,10 @@ export class GameScene extends Phaser.Scene {
     const h: HudState = {
       hp: Math.max(0, Math.ceil(p.hp)), maxHp: p.max, en: Math.floor(this.energy), combo: this.combo, wave,
       boss: this.boss ? { hp: Math.max(0, Math.ceil(this.boss.hp)), max: this.boss.max } : null,
+      coins: 0, potions: 0, prompt: "",
     };
-    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}`;
+    h.coins = progress.coins; h.potions = progress.potions; h.prompt = this.prompt;
+    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}|${h.coins}|${h.potions}|${h.prompt}|${h.maxHp}`;
     if (key !== this.hudKey) { this.hudKey = key; this.hooks.hud(h); }
   }
 
@@ -401,7 +438,13 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.enemies) {
       if (e.dead || p.hitSet.has(e) || !this.overlap(hb, this.hurtbox(e))) continue;
       p.hitSet.add(e);
-      this.damageEnemy(e, atk.dmg, atk.knock, !!atk.heavy);
+      this.damageEnemy(e, atk.dmg * progress.dmg, atk.knock, !!atk.heavy);
+    }
+    for (const c of this.crates) {
+      if (c.hp <= 0 || p.hitSet.has(c as never)) continue;
+      if (!this.overlap(hb, { x1: c.x - 10, x2: c.x + 10, y1: GROUND - 20, y2: GROUND })) continue;
+      p.hitSet.add(c as never);
+      this.hitCrate(c, atk.heavy ? 2 : 1);
     }
   }
 
@@ -424,7 +467,7 @@ export class GameScene extends Phaser.Scene {
     this.sfx.hit();
     this.sparks.explode(heavy ? 18 : 10, hx, hy);
     e.spr.setTintFill(0xffffff);
-    this.time.delayedCall(70, () => e.spr.active && e.spr.clearTint());
+    this.time.delayedCall(70, () => e.spr.active && this.untint(e));
     this.freeze(heavy ? 90 : 45);
     this.cameras.main.shake(heavy ? 140 : 70, heavy ? 0.008 : 0.003);
     if (e.hp <= 0) return this.killEnemy(e);
@@ -440,6 +483,7 @@ export class GameScene extends Phaser.Scene {
     e.dead = true; e.state = "dead"; e.vx = this.player.face * 120; e.vy = -120;
     this.play(e, "death", true); this.sfx.death();
     if (e.kind === "boss") return this.bossDefeated(e);
+    this.dropCoins(e.x, e.y - 16, e.st.armor ? 5 : 2 + Math.floor(Math.random() * 2));
     if (Math.random() < 0.3) {
       const spr = this.add.image(e.x, e.y - 10, "orb").setDepth(11);
       this.orbs.push({ spr, x: e.x, y: e.y - 10, t: 0 });
@@ -645,12 +689,198 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  untint(f: Fighter) {
+    if (f.kind === "boss" && this.level.bossTint) f.spr.setTint(this.level.bossTint); else f.spr.clearTint();
+  }
+
+  // ------------------------------------------------------------------ world art
+  makeArt() {
+    const key = `sky_${this.level.skyline}`;
+    const g = this.add.graphics();
+    if (!this.textures.exists("crate")) {
+      g.fillStyle(0x1a0e08).fillRect(0, 0, 20, 20);
+      g.fillStyle(0x8a5a2a).fillRect(1, 1, 18, 18);
+      g.fillStyle(0xb07a3a).fillRect(1, 1, 18, 2);
+      g.fillStyle(0x5a3a1a).fillRect(1, 9, 18, 2).fillRect(1, 17, 18, 2);
+      g.lineStyle(2, 0x5a3a1a).lineBetween(2, 2, 18, 18);
+      g.fillStyle(0x3a2a1a).fillRect(2, 2, 2, 2).fillRect(16, 2, 2, 2).fillRect(2, 16, 2, 2).fillRect(16, 16, 2, 2);
+      g.generateTexture("crate", 20, 20); g.clear();
+      // house (mud brick with door + arch)
+      g.fillStyle(0x1a100a).fillRect(0, 10, 64, 54);
+      g.fillStyle(0x9a7a56).fillRect(2, 12, 60, 52);
+      g.fillStyle(0xb8966c).fillRect(2, 12, 60, 3);
+      g.fillStyle(0x7a5e40);
+      for (let y = 20; y < 64; y += 7) for (let x = (y % 14 ? 4 : 10); x < 60; x += 14) g.fillRect(x, y, 8, 1);
+      g.fillStyle(0x6a4a2a).fillRect(0, 6, 64, 6); g.fillStyle(0x8a6a3a).fillRect(0, 6, 64, 2);
+      g.fillStyle(0x1a100a).fillCircle(48, 4, 9); g.fillStyle(0xd8c8a0).fillCircle(48, 4, 7);
+      g.fillStyle(0x1a100a).fillRect(22, 34, 20, 30); g.fillCircle(32, 34, 10);
+      g.fillStyle(0x3a2414).fillRect(24, 36, 16, 28); g.fillCircle(32, 35, 8);
+      g.fillStyle(0xffc04a).fillRect(37, 50, 2, 2);
+      g.fillStyle(0x1a100a).fillRect(8, 24, 8, 10); g.fillStyle(0xffa040).fillRect(9, 25, 6, 8);
+      g.fillStyle(0x1a100a).fillRect(48, 24, 8, 10); g.fillStyle(0xffa040).fillRect(49, 25, 6, 8);
+      g.generateTexture("house", 64, 64); g.clear();
+      g.fillStyle(0x1a100a).fillRect(22, 34, 20, 30); g.fillCircle(32, 34, 10);
+      g.generateTexture("door_open", 64, 64); g.clear();
+      // merchant stall + merchant
+      g.fillStyle(0x2a1a10).fillRect(2, 14, 3, 40).fillRect(55, 14, 3, 40);
+      for (let i = 0; i < 6; i++) { g.fillStyle(i % 2 ? 0xe8d8b0 : 0xa02a2a).fillRect(i * 10, 6, 10, 10); }
+      g.fillStyle(0x1a0a08).fillRect(0, 16, 60, 2);
+      g.fillStyle(0x5a3a1a).fillRect(0, 40, 60, 14); g.fillStyle(0x7a5228).fillRect(0, 40, 60, 2);
+      // merchant body
+      g.fillStyle(0x1a0a08).fillRect(23, 22, 14, 19);
+      g.fillStyle(0x2a5a7a).fillRect(24, 28, 12, 13);
+      g.fillStyle(0xc89060).fillRect(26, 22, 8, 7);
+      g.fillStyle(0xe8e0d0).fillRect(24, 18, 12, 5);
+      g.fillStyle(0x3a2a1a).fillRect(26, 27, 8, 2);
+      g.fillStyle(0x1a0a08).fillRect(28, 24, 1, 1).fillRect(31, 24, 1, 1);
+      // goods
+      g.fillStyle(0xd02a2a).fillCircle(8, 37, 3); g.fillStyle(0x2a8a3a).fillCircle(48, 37, 3);
+      g.fillStyle(0xffcc33).fillRect(14, 35, 4, 5); g.fillStyle(0x8a4ad0).fillRect(42, 35, 3, 5);
+      g.generateTexture("merchant", 60, 54); g.clear();
+    }
+    if (!this.textures.exists(key)) {
+      const T = this.level.skyline;
+      for (const layer of [0, 1]) {
+        const col = layer ? 0x140c0c : 0x2a1a1c;
+        const r = (n: number) => { let x = Math.sin(n * 91.7 + layer * 13) * 43758.5; return x - Math.floor(x); };
+        g.clear(); g.fillStyle(col);
+        const base = layer ? 236 : 210;
+        let x = 0, i = 0;
+        while (x < 480) {
+          const w = 20 + Math.floor(r(i) * 40), h = (layer ? 30 : 50) + Math.floor(r(i + 7) * (layer ? 50 : 70));
+          if (T === "city") {
+            g.fillRect(x, base - h, w, h);
+            if (r(i + 3) < 0.5) g.fillCircle(x + w / 2, base - h, w / 2.4);
+            if (r(i + 5) < 0.3) { g.fillRect(x + w - 4, base - h - 40, 5, 40); g.fillCircle(x + w - 1.5, base - h - 40, 4); }
+          } else if (T === "fortress") {
+            g.fillRect(x, base - h, w, h);
+            for (let c = 0; c < w; c += 6) g.fillRect(x + c, base - h - 4, 3, 4);
+            if (r(i + 3) < 0.4) { g.fillRect(x + 4, base - h - 30, 12, 30); g.fillTriangle(x + 2, base - h - 30, x + 18, base - h - 30, x + 10, base - h - 44); }
+          } else if (T === "camp") {
+            g.fillTriangle(x, base, x + w, base, x + w / 2, base - h * 0.6);
+            if (r(i + 3) < 0.25) { g.fillRect(x + w / 2, base - h - 20, 2, h); g.fillRect(x + w / 2 + 2, base - h - 20, 12, 7); }
+            if (r(i + 5) < 0.15) { g.lineStyle(3, col).lineBetween(x, base, x + 30, base - 50); g.fillRect(x + 26, base - 54, 8, 6); }
+          } else {
+            if (r(i + 3) < 0.4) { g.fillRect(x + w / 2, base - h - 30, 2, h + 30); g.fillTriangle(x + w / 2 + 2, base - h - 26, x + w / 2 + 2, base - h + 10, x + w / 2 + 22, base - h + 10); }
+            else { g.fillRect(x, base - h * 0.7, w, h * 0.7); for (let c = 0; c < w; c += 6) g.fillRect(x + c, base - h * 0.7 - 4, 3, 4); }
+          }
+          // lit windows on the near layer
+          if (!layer && T !== "camp") { g.fillStyle(0xff8a2a, 0.5); if (r(i + 9) < 0.6) g.fillRect(x + 5, base - h + 10, 2, 3); g.fillStyle(col); }
+          x += w + Math.floor(r(i + 11) * 18); i++;
+        }
+        g.fillRect(0, base, 480, H - base);
+        g.generateTexture(`${key}_${layer}`, 480, H);
+      }
+    }
+    g.destroy();
+    this.skyline = [0, 1].map((l) => this.add.tileSprite(0, 0, W, H, `${key}_${l}`).setOrigin(0).setScrollFactor(0).setDepth(-9 + l).setAlpha(l ? 0.95 : 0.8));
+  }
+
+  buildWorld() {
+    this.plats = this.level.platforms.map((p) => ({ ...p }));
+    for (const hx of this.level.houses) {
+      this.houses.push({ x: hx, used: false, img: this.add.image(hx, GROUND, "house").setOrigin(0.5, 1).setDepth(-4) });
+    }
+    if (this.level.merchant != null) {
+      this.merchantX = this.level.merchant;
+      this.add.image(this.merchantX, GROUND, "merchant").setOrigin(0.5, 1).setDepth(-4);
+    }
+    for (const cx of this.level.crates) {
+      const plat = { x: cx - 10, y: GROUND - 20, w: 20 };
+      this.plats.push(plat);
+      this.crates.push({ x: cx, hp: 2, plat, img: this.add.image(cx, GROUND, "crate").setOrigin(0.5, 1).setDepth(7) });
+    }
+  }
+
+  hitCrate(c: Crate, dmg: number) {
+    c.hp -= dmg;
+    this.sfx.hit(); this.sparks.explode(6, c.x, GROUND - 10);
+    this.tweens.add({ targets: c.img, x: c.x + 2, yoyo: true, duration: 40, repeat: 1 });
+    if (c.hp > 0) return;
+    this.plats = this.plats.filter((p) => p !== c.plat);
+    this.dust.explode(14, c.x, GROUND - 10);
+    for (let i = 0; i < 6; i++) {
+      const sh = this.add.rectangle(c.x, GROUND - 10, 4, 3, 0x8a5a2a).setDepth(15);
+      this.tweens.add({ targets: sh, x: c.x + (Math.random() - 0.5) * 60, y: GROUND - 2, angle: 360, alpha: 0, duration: 600, onComplete: () => sh.destroy() });
+    }
+    c.img.destroy();
+    this.dropCoins(c.x, GROUND - 14, 2 + Math.floor(Math.random() * 4));
+    if (Math.random() < 0.25) { const spr = this.add.image(c.x, GROUND - 14, "orb").setDepth(11); this.orbs.push({ spr, x: c.x, y: GROUND - 14, t: 0 }); }
+  }
+
+  dropCoins(x: number, y: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const spr = this.add.image(x, y, "coin").setDepth(11);
+      this.coinsFx.push({ spr, x: x + (Math.random() - 0.5) * 10, y, vx: (Math.random() - 0.5) * 90, vy: -120 - Math.random() * 80, t: 0 });
+    }
+  }
+
+  usePotion() {
+    const p = this.player;
+    if (progress.potions <= 0 || p.hp >= p.max || p.dead) return;
+    progress.potions--; saveProgress();
+    p.hp = Math.min(p.max, p.hp + 50); this.sfx.pickup(); this.sparks.explode(14, p.x, p.y - 20);
+    this.hooks.toast("+50 VIDA");
+  }
+
+  /** Called by the shop UI. Returns false when the player can't afford it. */
+  buy(id: string) {
+    const item = SHOP.find((i) => i.id === id);
+    if (!item || progress.coins < item.price) return false;
+    progress.coins -= item.price;
+    if (id === "potion") progress.potions++;
+    if (id === "vigor") { progress.maxHp += 20; this.player.max = progress.maxHp; this.player.hp += 20; }
+    if (id === "blade") progress.dmg = Math.round((progress.dmg + 0.15) * 100) / 100;
+    saveProgress(); this.sfx.pickup(); this.pushHud();
+    return true;
+  }
+
+  updateWorld(dt: number) {
+    const p = this.player;
+    // coins: pop out, fall, then fly to Malik
+    this.coinsFx = this.coinsFx.filter((c) => {
+      c.t += dt;
+      if (c.t < 0.6) { c.vy += GRAV * dt; c.y += c.vy * dt; if (c.y > GROUND - 3) { c.y = GROUND - 3; c.vy *= -0.4; } c.x += c.vx * dt; }
+      else { c.x += (p.x - c.x) * Math.min(1, dt * 10); c.y += (p.y - 20 - c.y) * Math.min(1, dt * 10); }
+      c.spr.setPosition(Math.round(c.x), Math.round(c.y));
+      if (c.t > 0.6 && Math.abs(c.x - p.x) < 8 && Math.abs(c.y - (p.y - 20)) < 12) {
+        progress.coins++; this.sfx.pickup(); c.spr.destroy(); return false;
+      }
+      return true;
+    });
+    if (this.coinsFx.length === 0 && progress.coins) saveProgress();
+    if (this.pressed("potion")) this.usePotion();
+    let prompt = "";
+    if (!this.arena && !p.dead && !this.ended && p.onGround) {
+      const h = this.houses.find((h) => Math.abs(h.x - p.x) < 16);
+      if (h && !h.used) {
+        prompt = "▲ E: ENTRAR";
+        if (this.pressed("interact")) {
+          h.used = true;
+          this.add.image(h.x, GROUND, "door_open").setOrigin(0.5, 1).setDepth(-3);
+          const gold = 8 + Math.floor(Math.random() * 10);
+          this.dropCoins(h.x, GROUND - 20, gold);
+          const roll = Math.random();
+          if (roll < 0.5) { progress.potions++; this.hooks.toast(`BAÚ: ${gold} MOEDAS + POÇÃO`); }
+          else { p.hp = p.max; this.hooks.toast(`BAÚ: ${gold} MOEDAS + VIDA CHEIA`); }
+          saveProgress(); this.sfx.pickup();
+        }
+      } else if (this.merchantX >= 0 && Math.abs(this.merchantX - p.x) < 24) {
+        prompt = "E: COMERCIANTE";
+        if (this.pressed("interact")) { input.interact = false; this.hooks.shop(); }
+      }
+    }
+    this.prompt = prompt;
+  }
+
   startBoss() {
     this.bossStarted = true;
     const L = this.level.length;
     this.arena = [L - W, L];
     this.cameras.main.setBounds(L - W, 0, W, H);
-    const b = this.makeFighter("boss", CARRASCO, L - 70, STATS.boss);
+    const act2 = this.level.act === 2;
+    const b = this.makeFighter("boss", CARRASCO, L - 70, act2 ? { ...STATS.boss, hp: 1200, dmg: 26 } : STATS.boss);
+    if (this.level.bossTint) b.spr.setTint(this.level.bossTint);
     b.face = -1; b.cd = 2.2; b.entered = true; b.state = "intro";
     b.y = -40; b.vy = 0;
     this.enemies.push(b);
@@ -744,7 +974,7 @@ export class GameScene extends Phaser.Scene {
       }
       case "windup":
         b.t -= dt; b.face = dx > 0 ? 1 : -1;
-        if (b.t <= 0) { b.state = "charge"; b.t = 1.6; b.spr.clearTint(); this.play(b, "charge", true); this.sfx.dash(); }
+        if (b.t <= 0) { b.state = "charge"; b.t = 1.6; this.untint(b); this.play(b, "charge", true); this.sfx.dash(); }
         break;
       case "charge": {
         b.t -= dt; b.vx = b.face * 250 * spd;
