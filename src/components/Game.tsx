@@ -3,10 +3,10 @@ import type Phaser from "phaser";
 import { LEVELS } from "@/game/levels";
 import { sound } from "@/game/audio";
 import bgCity from "@/assets/bg-city.jpg";
-import { Splash, TitleMenu, Options, Credits, Story, WorldMap, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
+import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
 import portrait from "@/assets/malik-portrait.jpg";
 
-type Screen = "splash" | "title" | "options" | "credits" | "story" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Screen = "history" | "splash" | "title" | "options" | "credits" | "story" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
 type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number } };
 
 const KEYMAP: Record<string, string> = {
@@ -55,6 +55,8 @@ export default function Game() {
           setTimeout(() => { stop(); setScreen(lvl + 1 >= LEVELS.length ? "victory" : "complete"); }, 1200);
         },
         over: () => setTimeout(() => { stop(); setScreen("over"); }, 1200),
+        shop: () => {},
+        toast: () => {},
       }, sound);
     });
     return () => { alive = false; stop(); };
@@ -132,7 +134,8 @@ export default function Game() {
 
       <style>{FX_CSS}</style>
       {screen === "splash" && <Splash onDone={() => setScreen("title")} />}
-      {screen === "title" && <TitleMenu bg={bgCity} onPlay={play} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} />}
+      {screen === "title" && <TitleMenu bg={bgCity} onPlay={play} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} onHistory={() => setScreen("history")} />}
+      {screen === "history" && <History onBack={() => setScreen("title")} />}
       {screen === "options" && <Options s={opts} set={saveOpts} onBack={() => setScreen("title")} />}
       {screen === "credits" && <Credits onBack={() => setScreen("title")} />}
       {screen === "story" && <Story onDone={() => { localStorage.setItem("ecee-story", "1"); setScreen("menu"); }} />}
