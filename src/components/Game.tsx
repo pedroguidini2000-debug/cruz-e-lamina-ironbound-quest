@@ -7,12 +7,13 @@ import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, FX_CSS, 
 import portrait from "@/assets/malik-portrait.jpg";
 
 type Screen = "history" | "splash" | "title" | "options" | "credits" | "story" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
-type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number } };
+type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; prompt: string };
+type ShopItem = { id: string; name: string; desc: string; price: number };
 
 const KEYMAP: Record<string, string> = {
   ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
   ArrowUp: "jump", KeyW: "jump", Space: "jump", KeyJ: "atk", KeyK: "heavy",
-  KeyL: "dash", ShiftLeft: "dash", ArrowDown: "block", KeyS: "block",
+  KeyL: "dash", ShiftLeft: "dash", ArrowDown: "block", KeyS: "block", KeyE: "interact", KeyQ: "potion",
 };
 const SAVE = "ecee-save";
 
@@ -25,6 +26,11 @@ export default function Game() {
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<Hud | null>(null);
   const inputRef = useRef<Record<string, boolean> | null>(null);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [shopItems, setShopItems] = useState<ShopItem[]>([]);
+  const [toastMsg, setToastMsg] = useState<{ m: string; k: number } | null>(null);
+  const sceneRef = useRef<{ buy(id: string): boolean } | null>(null);
+  useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(null), 2200); return () => clearTimeout(t); }, [toastMsg]);
 
   useEffect(() => {
     const v = Number(localStorage.getItem(SAVE) || 1);
@@ -44,7 +50,8 @@ export default function Game() {
   useEffect(() => {
     if (screen !== "play" || !host.current) return;
     let alive = true;
-    import("@/game/engine").then(({ createGame, input }) => {
+    import("@/game/engine").then(({ createGame, input, SHOP }) => {
+      setShopItems(SHOP.map((i) => ({ ...i })));
       if (!alive || !host.current) return;
       inputRef.current = input as unknown as Record<string, boolean>;
       game.current = createGame(host.current, LEVELS[lvl]!, {
@@ -55,8 +62,13 @@ export default function Game() {
           setTimeout(() => { stop(); setScreen(lvl + 1 >= LEVELS.length ? "victory" : "complete"); }, 1200);
         },
         over: () => setTimeout(() => { stop(); setScreen("over"); }, 1200),
-        shop: () => {},
-        toast: () => {},
+        shop: () => {
+          const g = game.current; if (!g) return;
+          sceneRef.current = g.scene.getScene("game") as unknown as { buy(id: string): boolean };
+          for (const k in input) (input as Record<string, boolean>)[k] = false;
+          g.scene.pause("game"); setShopOpen(true);
+        },
+        toast: (m) => setToastMsg({ m, k: Date.now() }),
       }, sound);
     });
     return () => { alive = false; stop(); };
@@ -67,7 +79,7 @@ export default function Game() {
 
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
-      if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") togglePause(); return; }
+      if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (shopOpen) closeShop(); else togglePause(); } return; }
       const k = KEYMAP[e.code];
       if (k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
     };
@@ -76,6 +88,11 @@ export default function Game() {
     return () => { window.removeEventListener("keydown", d); window.removeEventListener("keyup", u); };
   });
 
+  const closeShop = () => { setShopOpen(false); game.current?.scene.resume("game"); };
+  const buy = (it: ShopItem) => {
+    const ok = sceneRef.current?.buy(it.id);
+    setToastMsg({ m: ok ? `COMPROU: ${it.name.toUpperCase()}` : "MOEDAS INSUFICIENTES", k: Date.now() });
+  };
   const togglePause = () => {
     const g = game.current; if (!g) return;
     setPaused((p) => {
@@ -84,7 +101,7 @@ export default function Game() {
     });
   };
 
-  const start = (i: number) => { sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic(); setLvl(i); setPaused(false); setHud(null); setScreen("intro"); };
+  const start = (i: number) => { sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic(); setLvl(i); setPaused(false); setShopOpen(false); setHud(null); setScreen("intro"); };
   const level = LEVELS[lvl]!;
 
   const touch = (k: string) => ({
@@ -105,16 +122,24 @@ export default function Game() {
                 <Bar v={hud.hp / hud.maxHp} cls="bg-destructive" />
                 <Bar v={hud.en / 100} cls="bg-accent" />
                 <div className="font-pixel text-xs text-primary">{hud.wave}{hud.combo > 1 && ` · COMBO x${hud.combo}`}</div>
+                <div className="font-pixel text-[10px] text-accent">🪙 {hud.coins} · 🧪 {hud.potions} <span className="text-muted-foreground">(Q)</span></div>
               </div>
               <button className="pointer-events-auto ml-auto border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={togglePause}>II</button>
             </div>
           )}
           {hud?.boss && (
             <div className="pointer-events-none absolute bottom-24 left-1/2 w-[80%] max-w-xl -translate-x-1/2 sm:bottom-6">
-              <div className="mb-1 text-center font-pixel text-xs text-primary">O CARRASCO DE FERRO</div>
+              <div className="mb-1 text-center font-pixel text-xs text-primary">{level.bossName ?? "O CARRASCO DE FERRO"}</div>
               <Bar v={hud.boss.hp / hud.boss.max} cls="bg-destructive" tall />
             </div>
           )}
+          {hud?.prompt && !shopOpen && (
+            <div className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 border-2 border-primary bg-card/90 px-3 py-1 font-pixel text-[10px] text-primary">{hud.prompt}</div>
+          )}
+          {toastMsg && (
+            <div key={toastMsg.k} className="pointer-events-none absolute left-1/2 top-36 -translate-x-1/2 font-pixel text-sm text-primary [text-shadow:2px_2px_0_hsl(var(--background))]" style={{ animation: "fx-in .3s both" }}>{toastMsg.m}</div>
+          )}
+          <div className="absolute bottom-20 left-3 flex gap-2 md:hidden"><Pad {...touch("interact")}>ENT</Pad><Pad {...touch("potion")}>POÇ</Pad></div>
           <div className="absolute bottom-3 left-3 flex gap-2 md:hidden">
             <Pad {...touch("left")}>◀</Pad><Pad {...touch("block")}>▼</Pad><Pad {...touch("right")}>▶</Pad>
           </div>
@@ -122,6 +147,20 @@ export default function Game() {
             <Pad {...touch("dash")}>ESQ</Pad><Pad {...touch("jump")}>PUL</Pad>
             <Pad {...touch("heavy")}>FOR</Pad><Pad {...touch("atk")}>ATK</Pad>
           </div>
+          {shopOpen && (
+            <Overlay>
+              <h2 className="font-pixel text-xl text-primary">MERCADOR</h2>
+              <p className="font-pixel text-xs text-accent">🪙 {hud?.coins ?? 0} moedas</p>
+              {shopItems.map((it) => (
+                <button key={it.id} onClick={() => buy(it)} disabled={(hud?.coins ?? 0) < it.price}
+                  className="w-full max-w-md border-2 border-primary bg-card p-3 text-left transition hover:bg-primary hover:text-primary-foreground disabled:opacity-40">
+                  <div className="flex justify-between font-pixel text-xs"><span>{it.name}</span><span>🪙 {it.price}</span></div>
+                  <div className="mt-1 text-xs opacity-80">{it.desc}</div>
+                </button>
+              ))}
+              <Btn onClick={closeShop}>Sair (Esc)</Btn>
+            </Overlay>
+          )}
           {paused && (
             <Overlay>
               <h2 className="font-pixel text-2xl text-primary">PAUSA</h2>
@@ -152,7 +191,8 @@ export default function Game() {
 
       {screen === "complete" && (
         <Overlay>
-          <h2 className="font-pixel text-2xl text-primary">FASE CONCLUÍDA</h2>
+          <h2 className="font-pixel text-2xl text-primary">{lvl === 2 ? "FIM DO ATO I" : "FASE CONCLUÍDA"}</h2>
+          {lvl === 2 && <p className="max-w-md text-center text-sm">O Carrasco caiu. Mas a guerra segue até Acre... Começa o Ato II.</p>}
           <Btn onClick={() => start(lvl + 1)}>Próxima fase</Btn>
           <Btn onClick={() => setScreen("menu")}>Menu</Btn>
         </Overlay>
@@ -166,8 +206,8 @@ export default function Game() {
       )}
       {screen === "victory" && (
         <Overlay>
-          <h2 className="text-center font-pixel text-2xl text-primary">O CARRASCO CAIU</h2>
-          <p className="max-w-md text-center text-sm">Al-Qadir respira mais um dia. Mas a guerra entre a cruz e a espada está longe do fim...</p>
+          <h2 className="text-center font-pixel text-2xl text-primary">O GRÃO-MESTRE CAIU</h2>
+          <p className="max-w-md text-center text-sm">Acre arde, mas Malik sobrevive. A guerra entre a cruz e a espada está longe do fim...</p>
           <Btn onClick={() => setScreen("menu")}>Menu</Btn>
         </Overlay>
       )}
