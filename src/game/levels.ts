@@ -5,7 +5,7 @@ import bgCamp from "@/assets/bg-camp.jpg";
 import bgFortress from "@/assets/bg-fortress.jpg";
 import bgHarbor from "@/assets/bg-harbor.jpg";
 
-export type EnemyKind = "soldier" | "archer" | "templar" | "heavy" | "order";
+export type EnemyKind = "soldier" | "archer" | "templar" | "heavy" | "order" | "paladin" | "bishop";
 
 export interface Wave {
   at: number; // player x that triggers the wave
