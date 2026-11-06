@@ -34,8 +34,8 @@ export const basePose = (): Pose => ({
 
 export const pose = (p: Partial<Pose>): Pose => ({ ...basePose(), ...p });
 
-export type HeadGear = "turban" | "helm" | "greathelm" | "crown" | "coif" | "hood";
-export type Weapon = "scimitar" | "sword" | "greatsword" | "hammer" | "bow" | "mace" | "royal";
+export type HeadGear = "turban" | "helm" | "greathelm" | "crown" | "coif" | "hood" | "mitre";
+export type Weapon = "scimitar" | "sword" | "greatsword" | "hammer" | "bow" | "mace" | "royal" | "staff";
 
 export interface Look {
   skin: number;
@@ -292,6 +292,23 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
         }
         break;
       }
+      case "mitre": {
+        // bishop's mitre: tall pointed ceremonial hat with gold trim and cross
+        discT(h, r, look.skin);
+        const mw = r * 0.95;
+        polyT(
+          [add(h, [-mw, 0.4 * s]), add(h, [mw, 0.2 * s]), add(h, [mw * 0.55, -r - 2.2 * s]), add(h, [0, -r - 3.2 * s]), add(h, [-mw * 0.55, -r - 2.2 * s])],
+          look.headColor,
+        );
+        line(add(h, [-mw, 0.2 * s]), add(h, [mw, 0.1 * s]), Math.max(1, Math.round(1.2 * s)), 0xe2b444);
+        line(add(h, [0, -r - 2.6 * s]), add(h, [0, 0.1 * s]), 1, 0xe2b444);
+        line(add(h, [-1.2 * s, -r - 1.2 * s]), add(h, [1.2 * s, -r - 1.2 * s]), 1, 0xe2b444);
+        // white beard
+        polyT([add(h, [-0.4 * s, 1 * s]), add(h, [r, 0.8 * s]), add(h, [r * 0.5, r + 1.4 * s]), add(h, [-0.4 * s, r])], 0xd8d4c8);
+        const e = T(fwd(r * 0.55));
+        pc.px(e[0], e[1] - 0.3 * s, OUT);
+        break;
+      }
       case "hood": {
         discT(h, r, look.skin);
         polyT([add(h, [-r - 0.8 * s, r]), add(h, [-r - 0.6 * s, -r * 0.6]), add(h, [0, -r - 1 * s]), add(h, [r + 0.4 * s, -r * 0.4]), add(h, [r * 0.3, 0]), add(h, [0, r + 1 * s])], look.headColor);
@@ -360,6 +377,21 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
         line(at(18, -hw), at(18, hw), 1, 0x3c3f45);
         discT(hc, 0.9 * s, 0xb3202a);
         void hh;
+        break;
+      }
+      case "staff": {
+        // long ceremonial staff topped with a golden reliquary orb
+        line(at(-3), at(16), Math.max(1, Math.round(1.3 * s)), 0x4a3018);
+        line(at(-3), at(16), 1, 0x6a4826);
+        const tp = at(16);
+        discT(tp, 2.2 * s, p.glow ? 0xfff2b0 : 0xe2b444);
+        discT(tp, 1.2 * s, p.glow ? 0xffffff : 0xf6d878);
+        line(at(16, -3.4 * s), at(16, 3.4 * s), 1, 0xe2b444);
+        line(at(16 - 3.4, 0), at(16 + 3.4, 0), 1, 0xe2b444);
+        if (p.glow) {
+          discT(tp, 3.2 * s, 0xfff2b0);
+          discT(tp, 2.2 * s, 0xffffff);
+        }
         break;
       }
       case "bow": {
