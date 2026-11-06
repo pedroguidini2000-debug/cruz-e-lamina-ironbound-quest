@@ -12,7 +12,8 @@ export const SHOP = [
   { id: "blade", name: "Afiar a Cimitarra", desc: "+15% de dano permanente", price: 60 },
 ] as const;
 import Phaser from "phaser";
-import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, type CharacterDef } from "./art/characters";
+import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, GRANDMASTER, GRANDMASTER_BLESSED, type CharacterDef } from "./art/characters";
+import { bakeNearSkyline, bakeFlags, bakeMerchant, FLAG_W, FLAG_H, FLAG_FRAMES, MERCH_W, MERCH_H, MERCH_FRAMES } from "./art/scenery";
 import type { EnemyKind, LevelDef } from "./levels";
 import type { Sound } from "./audio";
 
@@ -57,10 +58,12 @@ const STATS: Record<EnemyKind | "boss", Stats> = {
   templar: { hp: 65, dmg: 11, speed: 62, range: 28, cd: 1.0, w: 15, h: 42 },
   heavy: { hp: 120, dmg: 16, speed: 30, range: 34, cd: 1.8, w: 20, h: 50, armor: true, shield: true },
   order: { hp: 170, dmg: 18, speed: 50, range: 42, cd: 1.4, w: 20, h: 54, armor: true, charger: true },
+  paladin: { hp: 150, dmg: 16, speed: 58, range: 32, cd: 1.2, w: 18, h: 48, armor: true, shield: true, charger: true },
+  bishop: { hp: 55, dmg: 14, speed: 34, range: 0, cd: 2.6, w: 15, h: 44, ranged: true },
   boss: { hp: 900, dmg: 22, speed: 40, range: 80, cd: 1.6, w: 40, h: 100, armor: true },
 };
 const DEFS: Record<string, CharacterDef> = Object.fromEntries(ALL_CHARACTERS.map((d) => [d.key, d]));
-const KIND_DEF: Record<EnemyKind, string> = { soldier: "soldier", archer: "archer", templar: "templar", heavy: "heavy", order: "order" };
+const KIND_DEF: Record<EnemyKind, string> = { soldier: "soldier", archer: "archer", templar: "templar", heavy: "heavy", order: "order", paladin: "paladin", bishop: "bishop" };
 
 interface Fighter {
   kind: EnemyKind | "boss" | "player";
@@ -79,7 +82,8 @@ interface Fighter {
   entered: boolean;
 }
 
-interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; w: number; h: number; dmg: number; kind: "arrow" | "wave"; life: number; owner: "enemy" | "player" }
+interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace"; life: number; owner: "enemy" | "player" }
+interface Pillar { warn: Phaser.GameObjects.Ellipse; beam: Phaser.GameObjects.Rectangle | null; x: number; t: number; hit: boolean }
 
 const PLAYER_ATK: Record<string, { dmg: number; frames: number[]; reach: number; w: number; knock: number; heavy?: boolean }> = {
   atk1: { dmg: 10, frames: [2], reach: 18, w: 30, knock: 60 },
