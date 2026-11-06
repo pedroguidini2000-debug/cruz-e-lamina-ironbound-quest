@@ -589,7 +589,7 @@ export class GameScene extends Phaser.Scene {
         if (e.kind === "paladin" && e.state === "atk2" && fi === 3 && !e.fired) {
           e.fired = true;
           this.sfx.heavySwing();
-          this.shockwave(e.x + e.face * 24, e.face, 200);
+          this.shockwave(e.x + e.face * 24, e.face, 200, 0xffe08a);
         }
         if (this.done(e)) { e.state = "free"; e.cd = s.cd + Math.random() * 0.8; }
         break;
@@ -985,8 +985,9 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(3200, () => this.hooks.complete());
   }
 
-  shockwave(x: number, dir: 1 | -1, speed: number) {
+  shockwave(x: number, dir: 1 | -1, speed: number, tint?: number) {
     const spr = this.add.image(x, GROUND - 7, "wave").setDepth(14).setFlipX(dir < 0);
+    if (tint) spr.setTint(tint);
     this.tweens.add({ targets: spr, scaleY: { from: 0.7, to: 1.2 }, yoyo: true, repeat: -1, duration: 90 });
     this.projs.push({ spr, x, y: GROUND - 7, vx: dir * speed, w: 12, h: 14, dmg: 16, kind: "wave", life: 2.4, owner: "enemy" });
   }
