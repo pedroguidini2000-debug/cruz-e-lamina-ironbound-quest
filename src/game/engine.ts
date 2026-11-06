@@ -750,14 +750,15 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.textures.exists(key)) {
       const T = this.level.skyline;
-      for (const layer of [0, 1]) {
-        const col = layer ? 0x140c0c : 0x2a1a1c;
-        const r = (n: number) => { let x = Math.sin(n * 91.7 + layer * 13) * 43758.5; return x - Math.floor(x); };
+      // far layer: dark simple silhouettes
+      {
+        const col = 0x140c0c;
+        const r = (n: number) => { let x = Math.sin(n * 91.7 + 13) * 43758.5; return x - Math.floor(x); };
         g.clear(); g.fillStyle(col);
-        const base = layer ? 236 : 210;
+        const base = 236;
         let x = 0, i = 0;
         while (x < 480) {
-          const w = 20 + Math.floor(r(i) * 40), h = (layer ? 30 : 50) + Math.floor(r(i + 7) * (layer ? 50 : 70));
+          const w = 20 + Math.floor(r(i) * 40), h = 30 + Math.floor(r(i + 7) * 50);
           if (T === "city") {
             g.fillRect(x, base - h, w, h);
             if (r(i + 3) < 0.5) g.fillCircle(x + w / 2, base - h, w / 2.4);
@@ -774,16 +775,16 @@ export class GameScene extends Phaser.Scene {
             if (r(i + 3) < 0.4) { g.fillRect(x + w / 2, base - h - 30, 2, h + 30); g.fillTriangle(x + w / 2 + 2, base - h - 26, x + w / 2 + 2, base - h + 10, x + w / 2 + 22, base - h + 10); }
             else { g.fillRect(x, base - h * 0.7, w, h * 0.7); for (let c = 0; c < w; c += 6) g.fillRect(x + c, base - h * 0.7 - 4, 3, 4); }
           }
-          // lit windows on the near layer
-          if (!layer && T !== "camp") { g.fillStyle(0xff8a2a, 0.5); if (r(i + 9) < 0.6) g.fillRect(x + 5, base - h + 10, 2, 3); g.fillStyle(col); }
           x += w + Math.floor(r(i + 11) * 18); i++;
         }
         g.fillRect(0, base, 480, H - base);
-        g.generateTexture(`${key}_${layer}`, 480, H);
+        g.generateTexture(`${key}_1`, 480, H);
       }
+      // near layer: hand-drawn detailed buildings
+      if (!this.textures.exists(`${key}_0`)) this.textures.addCanvas(`${key}_0`, bakeNearSkyline(T, H));
     }
     g.destroy();
-    this.skyline = [0, 1].map((l) => this.add.tileSprite(0, 0, W, H, `${key}_${l}`).setOrigin(0).setScrollFactor(0).setDepth(-9 + l).setAlpha(l ? 0.95 : 0.8));
+    this.skyline = [0, 1].map((l) => this.add.tileSprite(0, 0, W, H, `${key}_${l}`).setOrigin(0).setScrollFactor(0).setDepth(-9 + l).setAlpha(l ? 0.95 : 1));
   }
 
   buildWorld() {
