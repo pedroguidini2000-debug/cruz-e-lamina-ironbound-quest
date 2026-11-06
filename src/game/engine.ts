@@ -577,6 +577,12 @@ export class GameScene extends Phaser.Scene {
           if (fi === active[0]) this.sfx.swing();
           if (this.overlap(this.box(e, s.range * 0.7, s.range + 8, s.h, 2), this.hurtbox(p))) { e.hitSet.add(p); this.damagePlayer(s.dmg, e.x); }
         }
+        // paladin's sacred cut releases a golden shockwave
+        if (e.kind === "paladin" && e.state === "atk2" && fi === 3 && !e.fired) {
+          e.fired = true;
+          this.sfx.heavySwing();
+          this.shockwave(e.x + e.face * 24, e.face, 200);
+        }
         if (this.done(e)) { e.state = "free"; e.cd = s.cd + Math.random() * 0.8; }
         break;
       }
@@ -601,8 +607,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   fireArrow(e: Fighter) {
-    this.sfx.arrow();
     const y = e.y - e.st.h * 0.62;
+    if (e.kind === "bishop") {
+      // Magia da Graça: a slow radiant orb that can be blocked and reflected
+      this.sfx.arrow();
+      const spr = this.add.image(e.x, y, "grace").setDepth(15);
+      this.tweens.add({ targets: spr, angle: 360, repeat: -1, duration: 900 });
+      this.projs.push({ spr, x: e.x + e.face * 12, y, vx: e.face * 150, w: 10, h: 10, dmg: e.st.dmg, kind: "grace", life: 3.5, owner: "enemy" });
+      return;
+    }
+    this.sfx.arrow();
     const spr = this.add.image(e.x, y, "arrow").setDepth(15).setFlipX(e.face < 0);
     this.projs.push({ spr, x: e.x + e.face * 10, y, vx: e.face * 230, w: 10, h: 3, dmg: e.st.dmg, kind: "arrow", life: 2.5, owner: "enemy" });
   }
@@ -888,7 +902,10 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (this.merchantX >= 0 && Math.abs(this.merchantX - p.x) < 24) {
         prompt = "E: COMERCIANTE";
+        if (this.merchantSpr && this.merchantSpr.anims.currentAnim?.key !== "merchant_greet") this.merchantSpr.play("merchant_greet");
         if (this.pressed("interact")) { input.interact = false; this.hooks.shop(); }
+      } else if (this.merchantSpr && this.merchantSpr.anims.currentAnim?.key === "merchant_greet") {
+        this.merchantSpr.play("merchant_idle");
       }
     }
     this.prompt = prompt;
