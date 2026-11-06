@@ -725,22 +725,28 @@ export class GameScene extends Phaser.Scene {
       g.generateTexture("house", 64, 64); g.clear();
       g.fillStyle(0x1a100a).fillRect(22, 34, 20, 30); g.fillCircle(32, 34, 10);
       g.generateTexture("door_open", 64, 64); g.clear();
-      // merchant stall + merchant
-      g.fillStyle(0x2a1a10).fillRect(2, 14, 3, 40).fillRect(55, 14, 3, 40);
-      for (let i = 0; i < 6; i++) { g.fillStyle(i % 2 ? 0xe8d8b0 : 0xa02a2a).fillRect(i * 10, 6, 10, 10); }
-      g.fillStyle(0x1a0a08).fillRect(0, 16, 60, 2);
-      g.fillStyle(0x5a3a1a).fillRect(0, 40, 60, 14); g.fillStyle(0x7a5228).fillRect(0, 40, 60, 2);
-      // merchant body
-      g.fillStyle(0x1a0a08).fillRect(23, 22, 14, 19);
-      g.fillStyle(0x2a5a7a).fillRect(24, 28, 12, 13);
-      g.fillStyle(0xc89060).fillRect(26, 22, 8, 7);
-      g.fillStyle(0xe8e0d0).fillRect(24, 18, 12, 5);
-      g.fillStyle(0x3a2a1a).fillRect(26, 27, 8, 2);
-      g.fillStyle(0x1a0a08).fillRect(28, 24, 1, 1).fillRect(31, 24, 1, 1);
-      // goods
-      g.fillStyle(0xd02a2a).fillCircle(8, 37, 3); g.fillStyle(0x2a8a3a).fillCircle(48, 37, 3);
-      g.fillStyle(0xffcc33).fillRect(14, 35, 4, 5); g.fillStyle(0x8a4ad0).fillRect(42, 35, 3, 5);
-      g.generateTexture("merchant", 60, 54); g.clear();
+      // grace orb (bishop's divine projectile)
+      g.fillStyle(0xfff2b0).fillCircle(5, 5, 5); g.fillStyle(0xffffff).fillCircle(5, 5, 3); g.fillStyle(0xe2b444).fillRect(4, 0, 2, 10).fillRect(0, 4, 10, 2);
+      g.generateTexture("grace", 10, 10); g.clear();
+    }
+    if (!this.textures.exists("merchant")) {
+      const mc = bakeMerchant();
+      const tex = this.textures.addCanvas("merchant", mc)!;
+      for (let f = 0; f < MERCH_FRAMES; f++) tex.add(`m${f}`, 0, f * MERCH_W, 0, MERCH_W, MERCH_H);
+    }
+    if (!this.anims.exists("merchant_idle"))
+      this.anims.create({ key: "merchant_idle", frames: [{ key: "merchant", frame: "m0" }, { key: "merchant", frame: "m1" }, { key: "merchant", frame: "m0" }, { key: "merchant", frame: "m2" }], frameRate: 3, repeat: -1 });
+    if (!this.anims.exists("merchant_greet"))
+      this.anims.create({ key: "merchant_greet", frames: [{ key: "merchant", frame: "m3" }], frameRate: 1 });
+    for (const style of ["saracen", "crusader"] as const) {
+      const fk = `flags_${style}`;
+      if (!this.textures.exists(fk)) {
+        const fc = bakeFlags(style);
+        const tex = this.textures.addCanvas(fk, fc)!;
+        for (let f = 0; f < FLAG_FRAMES; f++) tex.add(`f${f}`, 0, f * FLAG_W, 0, FLAG_W, FLAG_H);
+      }
+      if (!this.anims.exists(fk))
+        this.anims.create({ key: fk, frames: Array.from({ length: FLAG_FRAMES }, (_, f) => ({ key: fk, frame: `f${f}` })), frameRate: 8, repeat: -1 });
     }
     if (!this.textures.exists(key)) {
       const T = this.level.skyline;
