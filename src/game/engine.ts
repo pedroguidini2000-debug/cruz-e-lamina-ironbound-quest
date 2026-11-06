@@ -986,13 +986,15 @@ export class GameScene extends Phaser.Scene {
   updateBoss(b: Fighter, dt: number) {
     const p = this.player;
     if (b.dead) { b.vx *= 0.95; this.step(b, dt); this.sync(b); return; }
-    const rage = b.def === CARRASCO_RAGE;
+    const rage = b.def === CARRASCO_RAGE || b.def === GRANDMASTER_BLESSED;
+    const gm = this.isGrandMaster(b);
     const dx = p.x - b.x, dist = Math.abs(dx);
     b.cd -= dt;
     if (!rage && b.hp < b.max / 2 && b.state === "free") {
       b.state = "roar"; b.t = 1.4; b.vx = 0; this.play(b, "roar", true); this.sfx.roar();
       this.cameras.main.shake(900, 0.01);
-      this.time.delayedCall(450, () => { b.def = CARRASCO_RAGE; b.spr.setTexture(CARRASCO_RAGE.key); this.play(b, "roar", true); this.cameras.main.flash(200, 255, 80, 40); });
+      const rageDef = gm ? GRANDMASTER_BLESSED : CARRASCO_RAGE;
+      this.time.delayedCall(450, () => { b.def = rageDef; b.spr.setTexture(rageDef.key); this.play(b, "roar", true); this.cameras.main.flash(200, 255, gm ? 240 : 80, gm ? 160 : 40); });
     }
     const spd = rage ? 1.35 : 1;
     switch (b.state) {
@@ -1014,16 +1016,52 @@ export class GameScene extends Phaser.Scene {
         if (b.cd <= 0 && !p.dead) {
           const r = Math.random();
           let next: string;
-          if (dist < 100) next = r < 0.5 ? "sweep" : "slam";
-          else next = r < 0.4 ? "charge" : r < 0.75 ? "leap" : "slam";
+          if (gm) {
+            // Grand Master: elegant thrusts, parry guard, divine leaps and pillars of grace
+            if (dist < 110) next = r < 0.45 ? "thrust" : r < 0.75 ? "guard" : "thrust";
+            else next = r < 0.35 ? "leap" : r < 0.7 ? "pillars" : "thrust";
+          } else {
+            if (dist < 100) next = r < 0.5 ? "sweep" : "slam";
+            else next = r < 0.4 ? "charge" : r < 0.75 ? "leap" : "slam";
+          }
           b.state = next; b.hitSet.clear(); b.fired = false; b.vx = 0;
           if (next === "charge") { b.state = "windup"; b.t = 0.5; this.play(b, "roar", true); b.spr.setTint(0xff8a6a); }
           else if (next === "leap") {
             b.vy = -440; const tFlight = (2 * 440) / GRAV;
             b.vx = Phaser.Math.Clamp(dx / tFlight, -260, 260); b.onGround = false;
             this.play(b, "leap", true); this.sfx.jump();
-          } else { this.play(b, next, true); }
+          } else if (next === "guard") { b.t = rage ? 1.6 : 1.1; this.play(b, "guard", true); }
+          else if (next === "pillars") { this.play(b, "pillars", true); }
+          else { this.play(b, next, true); }
         }
+        break;
+      }
+      case "thrust": {
+        const fi = this.frame(b);
+        if (fi === 2 && !b.fired) { b.fired = true; this.sfx.heavySwing(); b.vx = b.face * 180; }
+        if (fi >= 2 && fi <= 3 && !b.hitSet.has(p)) {
+          if (this.overlap(this.box(b, 70, 90, 60), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg, b.x, 260); }
+        }
+        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 0.7 : 1.1) + Math.random() * 0.5; }
+        break;
+      }
+      case "guard":
+        b.t -= dt; b.vx = 0; b.face = dx > 0 ? 1 : -1;
+        if (b.t <= 0) { b.state = "free"; b.cd = 0.7 + Math.random() * 0.4; }
+        break;
+      case "counter": {
+        const fi = this.frame(b);
+        if (fi >= 1 && fi <= 2 && !b.hitSet.has(p)) {
+          if (fi === 1 && !b.fired) { b.fired = true; this.sfx.heavySwing(); }
+          if (this.overlap(this.box(b, 55, 90, 100), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg * 1.3, b.x, 300); }
+        }
+        if (this.done(b)) { b.state = "free"; b.cd = 1 + Math.random() * 0.5; }
+        break;
+      }
+      case "pillars": {
+        const fi = this.frame(b);
+        if (fi >= 2 && !b.fired) { b.fired = true; this.summonPillars(b); }
+        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 1.2 : 1.8) + Math.random() * 0.6; }
         break;
       }
       case "slam": {
