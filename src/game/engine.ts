@@ -125,6 +125,8 @@ export class GameScene extends Phaser.Scene {
   crates: Crate[] = [];
   houses: House[] = [];
   merchantX = -1;
+  merchantSpr: Phaser.GameObjects.Sprite | null = null;
+  pillars: Pillar[] = [];
   prompt = "";
   coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; t: number }[] = [];
   skyline: Phaser.GameObjects.TileSprite[] = [];
@@ -794,7 +796,15 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.level.merchant != null) {
       this.merchantX = this.level.merchant;
-      this.add.image(this.merchantX, GROUND, "merchant").setOrigin(0.5, 1).setDepth(-4);
+      this.merchantSpr = this.add.sprite(this.merchantX, GROUND, "merchant", "m0").setOrigin(0.5, 1).setDepth(-4);
+      this.merchantSpr.play("merchant_idle");
+    }
+    // waving banners along the level (saracen in Act I, crusader in Act II)
+    const flagKey = this.level.act === 2 ? "flags_crusader" : "flags_saracen";
+    for (let fx = 260; fx < this.level.length - 120; fx += 340 + ((fx * 7) % 160)) {
+      const fl = this.add.sprite(fx, GROUND, flagKey, "f0").setOrigin(0.5, 1).setDepth(-6);
+      fl.play(flagKey);
+      fl.anims.setProgress(((fx * 13) % 100) / 100); // desync the wave
     }
     for (const cx of this.level.crates) {
       const plat = { x: cx - 10, y: GROUND - 20, w: 20 };
