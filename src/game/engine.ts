@@ -307,6 +307,7 @@ export class GameScene extends Phaser.Scene {
     this.separate();
     this.updateProjs(dt);
     this.updateOrbs(dt);
+    this.updatePillars(dt);
     this.updateWaves();
     this.enemies = this.enemies.filter((e) => e.spr.active);
     this.bg.tilePositionX = (this.cameras.main.scrollX * 0.15) / this.bgScale;
@@ -460,6 +461,13 @@ export class GameScene extends Phaser.Scene {
     const hx = e.x - p.face * e.st.w * 0.3;
     const hy = e.y - e.st.h * 0.6;
     if (e.state === "roar") return;
+    // the Grand Master parries frontal hits while guarding and answers with a devastating counter
+    if (e.kind === "boss" && this.isGrandMaster(e) && e.state === "guard" && facingPlayer) {
+      this.sfx.clang(); this.sparks.explode(20, hx, hy);
+      this.freeze(110); this.cameras.main.flash(70, 255, 240, 180);
+      e.state = "counter"; e.hitSet.clear(); e.fired = false; this.play(e, "counter", true);
+      return;
+    }
     if (e.st.shield && facingPlayer && !heavy && (e.state === "free" || e.state === "block") && Math.random() < 0.55) {
       this.sfx.clang(); this.sparks.explode(10, hx, hy);
       e.state = "block"; e.t = 0.35; this.play(e, "block", true);
