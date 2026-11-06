@@ -407,7 +407,123 @@ function carrasco(key: string, damaged: number): CharacterDef {
 export const CARRASCO = carrasco("carrasco", 0);
 export const CARRASCO_RAGE = carrasco("carrasco2", 0.8);
 
-export const ALL_CHARACTERS: CharacterDef[] = [MALIK, SOLDIER, ARCHER, TEMPLAR, HEAVY, ORDER_KNIGHT, CARRASCO, CARRASCO_RAGE];
+// ---------------------------------------------------------------- ACT II: PALADINO DOURADO
+export const PALADIN = meleeEnemy("paladin", {
+  skin: 0xd8a888, hair: 0x6a4a2a, tunic: 0x8a6a20, pants: 0x6a5220, boots: 0x3a2a14, metal: 0xd8b040, accent: 0xb3202a,
+  cape: 0x8a1620, head: "greathelm", headColor: 0xe2c050, weapon: "sword", shield: 0xd8b040, tabard: true, tabardColor: 0xe8dcc0,
+  crossColor: 0xb3202a, plate: true, bulk: 4.2,
+}, 1.15, 76, 1.2);
+
+// ---------------------------------------------------------------- ACT II: BISPO FANÁTICO
+export const BISHOP: CharacterDef = {
+  key: "bishop",
+  look: {
+    skin: 0xd8b090, hair: 0xd8d4c8, tunic: 0xe8e0d0, pants: 0xcfc4b0, boots: 0x3a2a1a, metal: 0xe2b444, accent: 0xb3202a,
+    cape: 0xb3202a, head: "mitre", headColor: 0xe8e0d0, weapon: "staff", bulk: 4.0,
+  },
+  scale: 1.05,
+  size: 68,
+  anims: {
+    idle: idleAnim({ wpn: -0.5, armF: [0.7, 1.4], armB: [0.3, 0.8] }),
+    walk: runAnim({ amp: 0.4, lean: 0.08, wpn: -0.5, armF: [0.7, 1.4], fps: 8 }),
+    shoot: {
+      fps: 7,
+      frames: [
+        pose({ ...stance, lean: 0.1, armF: [1.0, 1.6], wpn: -0.6 }),
+        pose({ ...stance, lean: -0.05, armF: [2.2, 2.6], wpn: -1.6, glow: true }),
+        pose({ ...stance, lean: -0.12, armF: [2.8, 3.0], wpn: -2.2, glow: true, cape: 0.7 }),
+        pose({ ...stance, lean: -0.12, armF: [2.9, 3.05], wpn: -2.3, glow: true, cape: 0.8 }),
+        pose({ ...stance, lean: 0.05, armF: [1.2, 1.7], wpn: -0.7 }),
+      ],
+    },
+    hurt: hurtAnim(-0.5),
+    death: deathAnim(-0.5),
+  },
+};
+
+// ---------------------------------------------------------------- ACT II BOSS: O GRÃO-MESTRE DA ORDEM
+function grandmaster(key: string, blessed: boolean): CharacterDef {
+  const look: Look = {
+    skin: 0xd8b090, hair: 0x8a8a8a, tunic: 0x3a3a44, pants: 0x2c2c34, boots: 0x1c1c22,
+    metal: blessed ? 0xe8d080 : 0xc8ccd4, accent: 0xe2b444, cape: 0x7a1420,
+    head: "crown", headColor: blessed ? 0xe8d080 : 0xd0d4dc, weapon: "greatsword", tabard: true, tabardColor: 0xe8e0d0,
+    crossColor: 0xb3202a, plate: true, bulk: 4.8,
+  };
+  const st = { legF: [0.45, -0.08] as [number, number], legB: [-0.4, -0.55] as [number, number] };
+  return {
+    key,
+    look,
+    scale: 2.5,
+    size: 176,
+    anims: {
+      idle: idleAnim({ wpn: -0.7, armF: [0.9, 1.9], armB: [0.6, 1.5], lean: 0.06 }),
+      walk: runAnim({ amp: 0.45, lean: 0.1, wpn: -0.7, armF: [0.9, 1.8], fps: 8, frames: 8 }),
+      // fast elegant thrust
+      thrust: {
+        fps: 14,
+        frames: [
+          pose({ ...st, lean: -0.1, armF: [-0.4, 0.2], wpn: 3.0 }),
+          pose({ ...st, lean: -0.15, armF: [-0.6, -0.1], wpn: 3.1, glow: blessed }),
+          pose({ ...st, lean: 0.55, armF: [1.58, 1.6], wpn: 0.02, legF: [1.1, 0.3], legB: [-1.0, -0.6], dx: 8, glow: true }),
+          pose({ ...st, lean: 0.5, armF: [1.58, 1.6], wpn: 0.02, legF: [1.1, 0.3], legB: [-1.0, -0.6], dx: 8 }),
+          pose({ ...st, lean: 0.2, armF: [0.8, 1.4], wpn: -0.4, dx: 3 }),
+        ],
+      },
+      // raised guard — parries frontal hits
+      guard: {
+        fps: 8,
+        repeat: -1,
+        frames: [
+          pose({ ...st, lean: -0.08, armF: [1.5, 2.8], armB: [1.2, 2.4], wpn: -1.5, glow: blessed }),
+          pose({ ...st, lean: -0.06, armF: [1.52, 2.82], armB: [1.2, 2.4], wpn: -1.48, glow: blessed }),
+        ],
+      },
+      // devastating vertical counter after a parry
+      counter: {
+        fps: 16,
+        frames: [
+          pose({ ...st, lean: -0.2, armF: [2.9, 3.1], armB: [2.9, 3.1], wpn: -2.7, glow: true }),
+          pose({ ...st, lean: 0.5, armF: [1.3, 1.4], armB: [1.3, 1.4], wpn: 1.2, legF: [1.0, -0.3], legB: [-0.9, -1.2], glow: true }),
+          pose({ ...st, lean: 0.55, armF: [1.2, 1.3], armB: [1.2, 1.3], wpn: 1.3, legF: [1.0, -0.3], legB: [-0.9, -1.2] }),
+          pose({ ...st, lean: 0.2, armF: [0.9, 1.7], wpn: -0.2 }),
+        ],
+      },
+      leap: {
+        fps: 8,
+        frames: [
+          pose({ lean: 0.35, legF: [1.1, -0.7], legB: [-0.8, -1.7], armF: [0.3, 0.6], wpn: 2.6, cape: 0.8 }),
+          pose({ lean: 0.0, legF: [1.2, -0.2], legB: [-0.2, -1.3], armF: [3.0, 3.1], armB: [3.0, 3.1], wpn: -2.5, cape: 1, glow: true }),
+        ],
+      },
+      // summons pillars of grace
+      pillars: {
+        fps: 8,
+        frames: [
+          pose({ ...st, lean: -0.1, armF: [1.2, 1.8], wpn: -0.9 }),
+          pose({ ...st, lean: -0.25, armF: [2.6, 2.9], armB: [2.4, 2.7], wpn: -2.4, glow: true, cape: 0.8 }),
+          pose({ ...st, lean: -0.28, armF: [2.8, 3.05], armB: [2.5, 2.8], wpn: -2.6, glow: true, cape: 1 }),
+          pose({ ...st, lean: -0.28, armF: [2.8, 3.05], armB: [2.5, 2.8], wpn: -2.6, glow: true, cape: 0.9 }),
+          pose({ ...st, lean: 0.1, armF: [1.0, 1.8], wpn: -0.6 }),
+        ],
+      },
+      roar: {
+        fps: 6,
+        frames: [
+          pose({ ...st, lean: -0.15, head: -0.3, armF: [2.0, 2.4], armB: [2.0, 2.2], wpn: -1.6, cape: 0.7 }),
+          pose({ ...st, lean: -0.2, head: -0.4, armF: [2.2, 2.6], armB: [2.2, 2.4], wpn: -1.8, cape: 1, glow: true }),
+          pose({ ...st, lean: -0.2, head: -0.4, armF: [2.2, 2.6], armB: [2.2, 2.4], wpn: -1.8, cape: 0.9, glow: true }),
+        ],
+      },
+      hurt: hurtAnim(-0.7),
+      death: deathAnim(-0.7),
+    },
+  };
+}
+
+export const GRANDMASTER = grandmaster("grandmaster", false);
+export const GRANDMASTER_BLESSED = grandmaster("grandmaster2", true);
+
+export const ALL_CHARACTERS: CharacterDef[] = [MALIK, SOLDIER, ARCHER, TEMPLAR, HEAVY, ORDER_KNIGHT, CARRASCO, CARRASCO_RAGE, PALADIN, BISHOP, GRANDMASTER, GRANDMASTER_BLESSED];
 
 /** Bake every frame of a character into one sprite-atlas canvas. */
 export function bakeCharacter(def: CharacterDef) {

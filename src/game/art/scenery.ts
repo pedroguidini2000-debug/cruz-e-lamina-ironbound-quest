@@ -187,6 +187,56 @@ export function bakeNearSkyline(theme: Theme, H: number): HTMLCanvasElement {
   return c;
 }
 
+export const MERCH_W = 48, MERCH_H = 64, MERCH_FRAMES = 4;
+
+/** Animated merchant behind his rug stall: idle breathing, coin-counting gesture, open-arms greeting. */
+export function bakeMerchant(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = MERCH_W * MERCH_FRAMES; c.height = MERCH_H;
+  const ctx = c.getContext("2d")!;
+  const ROBE = 0x2a5a6a, ROBE_D = 0x1d4048, TURB = 0xe8e0d0, SKIN = 0xc89060, GOLD = 0xe2b444, RUG = 0x7a1e26;
+  for (let f = 0; f < MERCH_FRAMES; f++) {
+    const pc = new PixelCanvas(MERCH_W, MERCH_H);
+    const breathe = f === 1 ? 1 : 0;
+    const greet = f === 3;
+    // rug with goods
+    pc.rect(2, 56, 44, 6, RUG);
+    pc.rect(2, 56, 44, 1, GOLD);
+    pc.rect(4, 58, 40, 1, darken(RUG, 0.3));
+    pc.disc(9, 54, 3, 0xd02a2a); pc.px(8, 52, 0xff8a8a); // apples
+    pc.rect(15, 51, 4, 5, GOLD); pc.rect(16, 50, 2, 1, 0xfff2a0); // lamp
+    pc.disc(38, 53, 3, 0x3a6a8a); pc.px(37, 51, 0x8ac0e0); // vase
+    pc.rect(28, 52, 5, 4, 0x8a4ad0); pc.rect(29, 53, 3, 1, 0xc09af0); // spice box
+    // body: seated robe
+    pc.poly([[16, 58], [34, 58], [32, 34 - breathe], [19, 34 - breathe]], ROBE);
+    pc.poly([[19, 58], [25, 58], [24, 36], [20, 36]], ROBE_D); // fold
+    pc.rect(19, 45, 13, 2, GOLD); // sash
+    // head + turban
+    pc.disc(25, 28 - breathe, 5, SKIN);
+    pc.rect(21, 30 - breathe, 8, 3, 0x3a2418); // beard
+    pc.rect(23, 28 - breathe, 1, 1, 0x120c10); pc.rect(27, 28 - breathe, 1, 1, 0x120c10); // eyes
+    pc.ellipse(25, 23 - breathe, 6, 4, TURB);
+    pc.rect(19, 24 - breathe, 12, 2, darken(TURB, 0.15));
+    pc.disc(29, 21 - breathe, 1.4, GOLD); // turban jewel
+    // arms
+    if (greet) {
+      pc.line(19, 38, 8, 28, 3, ROBE); pc.disc(7, 27, 2, SKIN);
+      pc.line(32, 38, 42, 28, 3, ROBE); pc.disc(43, 27, 2, SKIN);
+    } else if (f === 2) {
+      // counting coins: right hand raised with a gold coin
+      pc.line(19, 38, 14, 44, 3, ROBE); pc.disc(13, 45, 2, SKIN);
+      pc.line(32, 38, 38, 30, 3, ROBE); pc.disc(39, 29, 2, SKIN);
+      pc.disc(40, 26, 1.6, GOLD); pc.px(40, 25, 0xfff2a0);
+    } else {
+      pc.line(19, 38, 14, 46, 3, ROBE); pc.disc(13, 47, 2, SKIN);
+      pc.line(32, 38, 37, 46, 3, ROBE); pc.disc(38, 47, 2, SKIN);
+    }
+    pc.outline(OUT);
+    pc.blitTo(ctx, f * MERCH_W, 0);
+  }
+  return c;
+}
+
 export const FLAG_W = 30, FLAG_H = 76, FLAG_FRAMES = 6;
 
 /** Banner on a tall pole, cloth rippling over FLAG_FRAMES frames. */

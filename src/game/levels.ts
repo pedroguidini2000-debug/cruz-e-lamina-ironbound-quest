@@ -5,7 +5,7 @@ import bgCamp from "@/assets/bg-camp.jpg";
 import bgFortress from "@/assets/bg-fortress.jpg";
 import bgHarbor from "@/assets/bg-harbor.jpg";
 
-export type EnemyKind = "soldier" | "archer" | "templar" | "heavy" | "order";
+export type EnemyKind = "soldier" | "archer" | "templar" | "heavy" | "order" | "paladin" | "bishop";
 
 export interface Wave {
   at: number; // player x that triggers the wave
@@ -130,11 +130,11 @@ export const LEVELS: LevelDef[] = [
       { x: 2650, y: 165, w: 110 },
     ],
     waves: [
-      { at: 300, enemies: ["soldier", "soldier", "archer"] },
-      { at: 950, enemies: ["templar", "heavy", "archer"] },
-      { at: 1550, enemies: ["order", "soldier", "soldier", "archer"] },
-      { at: 2300, enemies: ["templar", "templar", "heavy"] },
-      { at: 2900, enemies: ["order", "archer", "archer"] },
+      { at: 300, enemies: ["soldier", "bishop", "soldier"] },
+      { at: 950, enemies: ["paladin", "bishop", "templar"] },
+      { at: 1550, enemies: ["paladin", "soldier", "soldier", "bishop"] },
+      { at: 2300, enemies: ["paladin", "paladin", "heavy"] },
+      { at: 2900, enemies: ["order", "bishop", "bishop"] },
     ],
   },
   {
@@ -156,11 +156,11 @@ export const LEVELS: LevelDef[] = [
       { x: 2750, y: 160, w: 120 },
     ],
     waves: [
-      { at: 300, enemies: ["templar", "archer", "soldier"] },
-      { at: 900, enemies: ["heavy", "heavy", "archer"] },
-      { at: 1600, enemies: ["order", "templar", "archer", "soldier"] },
-      { at: 2400, enemies: ["order", "order"] },
-      { at: 3000, enemies: ["heavy", "templar", "templar", "archer"] },
+      { at: 300, enemies: ["paladin", "bishop", "soldier"] },
+      { at: 900, enemies: ["heavy", "paladin", "bishop"] },
+      { at: 1600, enemies: ["order", "paladin", "bishop", "templar"] },
+      { at: 2400, enemies: ["paladin", "paladin", "bishop"] },
+      { at: 3000, enemies: ["heavy", "paladin", "paladin", "bishop"] },
     ],
   },
   {
@@ -184,10 +184,10 @@ export const LEVELS: LevelDef[] = [
       { x: 2780, y: 165, w: 70 }, { x: 3000, y: 165, w: 70 },
     ],
     waves: [
-      { at: 300, enemies: ["order", "archer", "soldier"] },
-      { at: 1000, enemies: ["heavy", "templar", "archer", "archer"] },
-      { at: 1700, enemies: ["order", "order", "templar"] },
-      { at: 2300, enemies: ["heavy", "heavy", "archer"] },
+      { at: 300, enemies: ["order", "bishop", "paladin"] },
+      { at: 1000, enemies: ["heavy", "paladin", "bishop", "bishop"] },
+      { at: 1700, enemies: ["order", "paladin", "paladin"] },
+      { at: 2300, enemies: ["paladin", "paladin", "bishop"] },
     ],
   },
 ];

@@ -12,7 +12,8 @@ export const SHOP = [
   { id: "blade", name: "Afiar a Cimitarra", desc: "+15% de dano permanente", price: 60 },
 ] as const;
 import Phaser from "phaser";
-import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, type CharacterDef } from "./art/characters";
+import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, GRANDMASTER, GRANDMASTER_BLESSED, type CharacterDef } from "./art/characters";
+import { bakeNearSkyline, bakeFlags, bakeMerchant, FLAG_W, FLAG_H, FLAG_FRAMES, MERCH_W, MERCH_H, MERCH_FRAMES } from "./art/scenery";
 import type { EnemyKind, LevelDef } from "./levels";
 import type { Sound } from "./audio";
 
@@ -57,10 +58,12 @@ const STATS: Record<EnemyKind | "boss", Stats> = {
   templar: { hp: 65, dmg: 11, speed: 62, range: 28, cd: 1.0, w: 15, h: 42 },
   heavy: { hp: 120, dmg: 16, speed: 30, range: 34, cd: 1.8, w: 20, h: 50, armor: true, shield: true },
   order: { hp: 170, dmg: 18, speed: 50, range: 42, cd: 1.4, w: 20, h: 54, armor: true, charger: true },
+  paladin: { hp: 150, dmg: 16, speed: 58, range: 32, cd: 1.2, w: 18, h: 48, armor: true, shield: true, charger: true },
+  bishop: { hp: 55, dmg: 14, speed: 34, range: 0, cd: 2.6, w: 15, h: 44, ranged: true },
   boss: { hp: 900, dmg: 22, speed: 40, range: 80, cd: 1.6, w: 40, h: 100, armor: true },
 };
 const DEFS: Record<string, CharacterDef> = Object.fromEntries(ALL_CHARACTERS.map((d) => [d.key, d]));
-const KIND_DEF: Record<EnemyKind, string> = { soldier: "soldier", archer: "archer", templar: "templar", heavy: "heavy", order: "order" };
+const KIND_DEF: Record<EnemyKind, string> = { soldier: "soldier", archer: "archer", templar: "templar", heavy: "heavy", order: "order", paladin: "paladin", bishop: "bishop" };
 
 interface Fighter {
   kind: EnemyKind | "boss" | "player";
@@ -79,7 +82,8 @@ interface Fighter {
   entered: boolean;
 }
 
-interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; w: number; h: number; dmg: number; kind: "arrow" | "wave"; life: number; owner: "enemy" | "player" }
+interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace"; life: number; owner: "enemy" | "player" }
+interface Pillar { warn: Phaser.GameObjects.Ellipse; beam: Phaser.GameObjects.Rectangle | null; x: number; t: number; hit: boolean }
 
 const PLAYER_ATK: Record<string, { dmg: number; frames: number[]; reach: number; w: number; knock: number; heavy?: boolean }> = {
   atk1: { dmg: 10, frames: [2], reach: 18, w: 30, knock: 60 },
@@ -121,6 +125,8 @@ export class GameScene extends Phaser.Scene {
   crates: Crate[] = [];
   houses: House[] = [];
   merchantX = -1;
+  merchantSpr: Phaser.GameObjects.Sprite | null = null;
+  pillars: Pillar[] = [];
   prompt = "";
   coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; t: number }[] = [];
   skyline: Phaser.GameObjects.TileSprite[] = [];
@@ -301,6 +307,7 @@ export class GameScene extends Phaser.Scene {
     this.separate();
     this.updateProjs(dt);
     this.updateOrbs(dt);
+    this.updatePillars(dt);
     this.updateWaves();
     this.enemies = this.enemies.filter((e) => e.spr.active);
     this.bg.tilePositionX = (this.cameras.main.scrollX * 0.15) / this.bgScale;
@@ -454,6 +461,13 @@ export class GameScene extends Phaser.Scene {
     const hx = e.x - p.face * e.st.w * 0.3;
     const hy = e.y - e.st.h * 0.6;
     if (e.state === "roar") return;
+    // the Grand Master parries frontal hits while guarding and answers with a devastating counter
+    if (e.kind === "boss" && this.isGrandMaster(e) && e.state === "guard" && facingPlayer) {
+      this.sfx.clang(); this.sparks.explode(20, hx, hy);
+      this.freeze(110); this.cameras.main.flash(70, 255, 240, 180);
+      e.state = "counter"; e.hitSet.clear(); e.fired = false; this.play(e, "counter", true);
+      return;
+    }
     if (e.st.shield && facingPlayer && !heavy && (e.state === "free" || e.state === "block") && Math.random() < 0.55) {
       this.sfx.clang(); this.sparks.explode(10, hx, hy);
       e.state = "block"; e.t = 0.35; this.play(e, "block", true);
@@ -571,6 +585,12 @@ export class GameScene extends Phaser.Scene {
           if (fi === active[0]) this.sfx.swing();
           if (this.overlap(this.box(e, s.range * 0.7, s.range + 8, s.h, 2), this.hurtbox(p))) { e.hitSet.add(p); this.damagePlayer(s.dmg, e.x); }
         }
+        // paladin's sacred cut releases a golden shockwave
+        if (e.kind === "paladin" && e.state === "atk2" && fi === 3 && !e.fired) {
+          e.fired = true;
+          this.sfx.heavySwing();
+          this.shockwave(e.x + e.face * 24, e.face, 200, 0xffe08a);
+        }
         if (this.done(e)) { e.state = "free"; e.cd = s.cd + Math.random() * 0.8; }
         break;
       }
@@ -595,8 +615,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   fireArrow(e: Fighter) {
-    this.sfx.arrow();
     const y = e.y - e.st.h * 0.62;
+    if (e.kind === "bishop") {
+      // Magia da Graça: a slow radiant orb that can be blocked and reflected
+      this.sfx.arrow();
+      const spr = this.add.image(e.x, y, "grace").setDepth(15);
+      this.tweens.add({ targets: spr, angle: 360, repeat: -1, duration: 900 });
+      this.projs.push({ spr, x: e.x + e.face * 12, y, vx: e.face * 150, w: 10, h: 10, dmg: e.st.dmg, kind: "grace", life: 3.5, owner: "enemy" });
+      return;
+    }
+    this.sfx.arrow();
     const spr = this.add.image(e.x, y, "arrow").setDepth(15).setFlipX(e.face < 0);
     this.projs.push({ spr, x: e.x + e.face * 10, y, vx: e.face * 230, w: 10, h: 3, dmg: e.st.dmg, kind: "arrow", life: 2.5, owner: "enemy" });
   }
@@ -623,7 +651,7 @@ export class GameScene extends Phaser.Scene {
       if (pr.owner === "enemy" && this.overlap(b, this.hurtbox(p))) {
         if (pr.kind === "wave" && !p.onGround) continue;
         const facing = pr.vx * p.face < 0;
-        if (pr.kind === "arrow" && p.state === "block" && facing) {
+        if ((pr.kind === "arrow" || pr.kind === "grace") && p.state === "block" && facing) {
           this.sfx.clang(); this.sparks.explode(6, pr.x, pr.y);
           pr.owner = "player"; pr.vx = -pr.vx * 1.2; pr.spr.setFlipX(!pr.spr.flipX); pr.spr.setTint(0xffe08a);
           continue;
@@ -721,33 +749,40 @@ export class GameScene extends Phaser.Scene {
       g.generateTexture("house", 64, 64); g.clear();
       g.fillStyle(0x1a100a).fillRect(22, 34, 20, 30); g.fillCircle(32, 34, 10);
       g.generateTexture("door_open", 64, 64); g.clear();
-      // merchant stall + merchant
-      g.fillStyle(0x2a1a10).fillRect(2, 14, 3, 40).fillRect(55, 14, 3, 40);
-      for (let i = 0; i < 6; i++) { g.fillStyle(i % 2 ? 0xe8d8b0 : 0xa02a2a).fillRect(i * 10, 6, 10, 10); }
-      g.fillStyle(0x1a0a08).fillRect(0, 16, 60, 2);
-      g.fillStyle(0x5a3a1a).fillRect(0, 40, 60, 14); g.fillStyle(0x7a5228).fillRect(0, 40, 60, 2);
-      // merchant body
-      g.fillStyle(0x1a0a08).fillRect(23, 22, 14, 19);
-      g.fillStyle(0x2a5a7a).fillRect(24, 28, 12, 13);
-      g.fillStyle(0xc89060).fillRect(26, 22, 8, 7);
-      g.fillStyle(0xe8e0d0).fillRect(24, 18, 12, 5);
-      g.fillStyle(0x3a2a1a).fillRect(26, 27, 8, 2);
-      g.fillStyle(0x1a0a08).fillRect(28, 24, 1, 1).fillRect(31, 24, 1, 1);
-      // goods
-      g.fillStyle(0xd02a2a).fillCircle(8, 37, 3); g.fillStyle(0x2a8a3a).fillCircle(48, 37, 3);
-      g.fillStyle(0xffcc33).fillRect(14, 35, 4, 5); g.fillStyle(0x8a4ad0).fillRect(42, 35, 3, 5);
-      g.generateTexture("merchant", 60, 54); g.clear();
+      // grace orb (bishop's divine projectile)
+      g.fillStyle(0xfff2b0).fillCircle(5, 5, 5); g.fillStyle(0xffffff).fillCircle(5, 5, 3); g.fillStyle(0xe2b444).fillRect(4, 0, 2, 10).fillRect(0, 4, 10, 2);
+      g.generateTexture("grace", 10, 10); g.clear();
+    }
+    if (!this.textures.exists("merchant")) {
+      const mc = bakeMerchant();
+      const tex = this.textures.addCanvas("merchant", mc)!;
+      for (let f = 0; f < MERCH_FRAMES; f++) tex.add(`m${f}`, 0, f * MERCH_W, 0, MERCH_W, MERCH_H);
+    }
+    if (!this.anims.exists("merchant_idle"))
+      this.anims.create({ key: "merchant_idle", frames: [{ key: "merchant", frame: "m0" }, { key: "merchant", frame: "m1" }, { key: "merchant", frame: "m0" }, { key: "merchant", frame: "m2" }], frameRate: 3, repeat: -1 });
+    if (!this.anims.exists("merchant_greet"))
+      this.anims.create({ key: "merchant_greet", frames: [{ key: "merchant", frame: "m3" }], frameRate: 1 });
+    for (const style of ["saracen", "crusader"] as const) {
+      const fk = `flags_${style}`;
+      if (!this.textures.exists(fk)) {
+        const fc = bakeFlags(style);
+        const tex = this.textures.addCanvas(fk, fc)!;
+        for (let f = 0; f < FLAG_FRAMES; f++) tex.add(`f${f}`, 0, f * FLAG_W, 0, FLAG_W, FLAG_H);
+      }
+      if (!this.anims.exists(fk))
+        this.anims.create({ key: fk, frames: Array.from({ length: FLAG_FRAMES }, (_, f) => ({ key: fk, frame: `f${f}` })), frameRate: 8, repeat: -1 });
     }
     if (!this.textures.exists(key)) {
       const T = this.level.skyline;
-      for (const layer of [0, 1]) {
-        const col = layer ? 0x140c0c : 0x2a1a1c;
-        const r = (n: number) => { let x = Math.sin(n * 91.7 + layer * 13) * 43758.5; return x - Math.floor(x); };
+      // far layer: dark simple silhouettes
+      {
+        const col = 0x140c0c;
+        const r = (n: number) => { let x = Math.sin(n * 91.7 + 13) * 43758.5; return x - Math.floor(x); };
         g.clear(); g.fillStyle(col);
-        const base = layer ? 236 : 210;
+        const base = 236;
         let x = 0, i = 0;
         while (x < 480) {
-          const w = 20 + Math.floor(r(i) * 40), h = (layer ? 30 : 50) + Math.floor(r(i + 7) * (layer ? 50 : 70));
+          const w = 20 + Math.floor(r(i) * 40), h = 30 + Math.floor(r(i + 7) * 50);
           if (T === "city") {
             g.fillRect(x, base - h, w, h);
             if (r(i + 3) < 0.5) g.fillCircle(x + w / 2, base - h, w / 2.4);
@@ -764,16 +799,16 @@ export class GameScene extends Phaser.Scene {
             if (r(i + 3) < 0.4) { g.fillRect(x + w / 2, base - h - 30, 2, h + 30); g.fillTriangle(x + w / 2 + 2, base - h - 26, x + w / 2 + 2, base - h + 10, x + w / 2 + 22, base - h + 10); }
             else { g.fillRect(x, base - h * 0.7, w, h * 0.7); for (let c = 0; c < w; c += 6) g.fillRect(x + c, base - h * 0.7 - 4, 3, 4); }
           }
-          // lit windows on the near layer
-          if (!layer && T !== "camp") { g.fillStyle(0xff8a2a, 0.5); if (r(i + 9) < 0.6) g.fillRect(x + 5, base - h + 10, 2, 3); g.fillStyle(col); }
           x += w + Math.floor(r(i + 11) * 18); i++;
         }
         g.fillRect(0, base, 480, H - base);
-        g.generateTexture(`${key}_${layer}`, 480, H);
+        g.generateTexture(`${key}_1`, 480, H);
       }
+      // near layer: hand-drawn detailed buildings
+      if (!this.textures.exists(`${key}_0`)) this.textures.addCanvas(`${key}_0`, bakeNearSkyline(T, H));
     }
     g.destroy();
-    this.skyline = [0, 1].map((l) => this.add.tileSprite(0, 0, W, H, `${key}_${l}`).setOrigin(0).setScrollFactor(0).setDepth(-9 + l).setAlpha(l ? 0.95 : 0.8));
+    this.skyline = [0, 1].map((l) => this.add.tileSprite(0, 0, W, H, `${key}_${l}`).setOrigin(0).setScrollFactor(0).setDepth(-9 + l).setAlpha(l ? 0.95 : 1));
   }
 
   buildWorld() {
@@ -783,7 +818,15 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.level.merchant != null) {
       this.merchantX = this.level.merchant;
-      this.add.image(this.merchantX, GROUND, "merchant").setOrigin(0.5, 1).setDepth(-4);
+      this.merchantSpr = this.add.sprite(this.merchantX, GROUND, "merchant", "m0").setOrigin(0.5, 1).setDepth(-4);
+      this.merchantSpr.play("merchant_idle");
+    }
+    // waving banners along the level (saracen in Act I, crusader in Act II)
+    const flagKey = this.level.act === 2 ? "flags_crusader" : "flags_saracen";
+    for (let fx = 260; fx < this.level.length - 120; fx += 340 + ((fx * 7) % 160)) {
+      const fl = this.add.sprite(fx, GROUND, flagKey, "f0").setOrigin(0.5, 1).setDepth(-6);
+      fl.play(flagKey);
+      fl.anims.setProgress(((fx * 13) % 100) / 100); // desync the wave
     }
     for (const cx of this.level.crates) {
       const plat = { x: cx - 10, y: GROUND - 20, w: 20 };
@@ -867,7 +910,10 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (this.merchantX >= 0 && Math.abs(this.merchantX - p.x) < 24) {
         prompt = "E: COMERCIANTE";
+        if (this.merchantSpr && this.merchantSpr.anims.currentAnim?.key !== "merchant_greet") this.merchantSpr.play("merchant_greet");
         if (this.pressed("interact")) { input.interact = false; this.hooks.shop(); }
+      } else if (this.merchantSpr && this.merchantSpr.anims.currentAnim?.key === "merchant_greet") {
+        this.merchantSpr.play("merchant_idle");
       }
     }
     this.prompt = prompt;
@@ -879,13 +925,50 @@ export class GameScene extends Phaser.Scene {
     this.arena = [L - W, L];
     this.cameras.main.setBounds(L - W, 0, W, H);
     const act2 = this.level.act === 2;
-    const b = this.makeFighter("boss", CARRASCO, L - 70, act2 ? { ...STATS.boss, hp: 1200, dmg: 26 } : STATS.boss);
-    if (this.level.bossTint) b.spr.setTint(this.level.bossTint);
+    const b = this.makeFighter("boss", act2 ? GRANDMASTER : CARRASCO, L - 70, act2 ? { ...STATS.boss, hp: 1200, dmg: 26, speed: 52 } : STATS.boss);
+    if (this.level.bossTint && !act2) b.spr.setTint(this.level.bossTint);
     b.face = -1; b.cd = 2.2; b.entered = true; b.state = "intro";
     b.y = -40; b.vy = 0;
     this.enemies.push(b);
     this.boss = b;
     this.sfx.intensity = 2;
+  }
+
+  isGrandMaster(b: Fighter) { return b.def === GRANDMASTER || b.def === GRANDMASTER_BLESSED; }
+
+  summonPillars(b: Fighter) {
+    const p = this.player;
+    const xs = [p.x, p.x - 90, p.x + 90].map((x) => Phaser.Math.Clamp(x, this.arena![0] + 30, this.arena![1] - 30));
+    for (const x of xs) {
+      const warn = this.add.ellipse(x, GROUND - 2, 44, 8, 0xffe08a, 0.5).setDepth(13);
+      this.tweens.add({ targets: warn, alpha: 0.15, yoyo: true, repeat: -1, duration: 120 });
+      this.pillars.push({ warn, beam: null, x, t: 0, hit: false });
+    }
+    this.sfx.roar();
+    void b;
+  }
+
+  updatePillars(dt: number) {
+    const p = this.player;
+    this.pillars = this.pillars.filter((pl) => {
+      pl.t += dt;
+      if (pl.t < 0.9) return true; // warning phase
+      if (!pl.beam) {
+        pl.warn.destroy();
+        pl.beam = this.add.rectangle(pl.x, GROUND - 55, 26, 110, 0xffe08a, 0.85).setDepth(14);
+        this.cameras.main.flash(90, 255, 240, 180);
+        this.sfx.slam();
+        this.sparks.explode(16, pl.x, GROUND - 40);
+      }
+      const beamLife = pl.t - 0.9;
+      if (beamLife < 0.35 && !pl.hit && Math.abs(p.x - pl.x) < 20 && p.y > GROUND - 110) {
+        pl.hit = true;
+        this.damagePlayer(20, pl.x, 160);
+      }
+      pl.beam.setAlpha(0.85 * Math.max(0, 1 - beamLife / 0.5));
+      if (beamLife > 0.5) { pl.beam.destroy(); return false; }
+      return true;
+    });
   }
 
   bossDefeated(b: Fighter) {
@@ -902,8 +985,9 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(3200, () => this.hooks.complete());
   }
 
-  shockwave(x: number, dir: 1 | -1, speed: number) {
+  shockwave(x: number, dir: 1 | -1, speed: number, tint?: number) {
     const spr = this.add.image(x, GROUND - 7, "wave").setDepth(14).setFlipX(dir < 0);
+    if (tint) spr.setTint(tint);
     this.tweens.add({ targets: spr, scaleY: { from: 0.7, to: 1.2 }, yoyo: true, repeat: -1, duration: 90 });
     this.projs.push({ spr, x, y: GROUND - 7, vx: dir * speed, w: 12, h: 14, dmg: 16, kind: "wave", life: 2.4, owner: "enemy" });
   }
@@ -911,13 +995,15 @@ export class GameScene extends Phaser.Scene {
   updateBoss(b: Fighter, dt: number) {
     const p = this.player;
     if (b.dead) { b.vx *= 0.95; this.step(b, dt); this.sync(b); return; }
-    const rage = b.def === CARRASCO_RAGE;
+    const rage = b.def === CARRASCO_RAGE || b.def === GRANDMASTER_BLESSED;
+    const gm = this.isGrandMaster(b);
     const dx = p.x - b.x, dist = Math.abs(dx);
     b.cd -= dt;
     if (!rage && b.hp < b.max / 2 && b.state === "free") {
       b.state = "roar"; b.t = 1.4; b.vx = 0; this.play(b, "roar", true); this.sfx.roar();
       this.cameras.main.shake(900, 0.01);
-      this.time.delayedCall(450, () => { b.def = CARRASCO_RAGE; b.spr.setTexture(CARRASCO_RAGE.key); this.play(b, "roar", true); this.cameras.main.flash(200, 255, 80, 40); });
+      const rageDef = gm ? GRANDMASTER_BLESSED : CARRASCO_RAGE;
+      this.time.delayedCall(450, () => { b.def = rageDef; b.spr.setTexture(rageDef.key); this.play(b, "roar", true); this.cameras.main.flash(200, 255, gm ? 240 : 80, gm ? 160 : 40); });
     }
     const spd = rage ? 1.35 : 1;
     switch (b.state) {
@@ -939,16 +1025,52 @@ export class GameScene extends Phaser.Scene {
         if (b.cd <= 0 && !p.dead) {
           const r = Math.random();
           let next: string;
-          if (dist < 100) next = r < 0.5 ? "sweep" : "slam";
-          else next = r < 0.4 ? "charge" : r < 0.75 ? "leap" : "slam";
+          if (gm) {
+            // Grand Master: elegant thrusts, parry guard, divine leaps and pillars of grace
+            if (dist < 110) next = r < 0.45 ? "thrust" : r < 0.75 ? "guard" : "thrust";
+            else next = r < 0.35 ? "leap" : r < 0.7 ? "pillars" : "thrust";
+          } else {
+            if (dist < 100) next = r < 0.5 ? "sweep" : "slam";
+            else next = r < 0.4 ? "charge" : r < 0.75 ? "leap" : "slam";
+          }
           b.state = next; b.hitSet.clear(); b.fired = false; b.vx = 0;
           if (next === "charge") { b.state = "windup"; b.t = 0.5; this.play(b, "roar", true); b.spr.setTint(0xff8a6a); }
           else if (next === "leap") {
             b.vy = -440; const tFlight = (2 * 440) / GRAV;
             b.vx = Phaser.Math.Clamp(dx / tFlight, -260, 260); b.onGround = false;
             this.play(b, "leap", true); this.sfx.jump();
-          } else { this.play(b, next, true); }
+          } else if (next === "guard") { b.t = rage ? 1.6 : 1.1; this.play(b, "guard", true); }
+          else if (next === "pillars") { this.play(b, "pillars", true); }
+          else { this.play(b, next, true); }
         }
+        break;
+      }
+      case "thrust": {
+        const fi = this.frame(b);
+        if (fi === 2 && !b.fired) { b.fired = true; this.sfx.heavySwing(); b.vx = b.face * 180; }
+        if (fi >= 2 && fi <= 3 && !b.hitSet.has(p)) {
+          if (this.overlap(this.box(b, 70, 90, 60), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg, b.x, 260); }
+        }
+        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 0.7 : 1.1) + Math.random() * 0.5; }
+        break;
+      }
+      case "guard":
+        b.t -= dt; b.vx = 0; b.face = dx > 0 ? 1 : -1;
+        if (b.t <= 0) { b.state = "free"; b.cd = 0.7 + Math.random() * 0.4; }
+        break;
+      case "counter": {
+        const fi = this.frame(b);
+        if (fi >= 1 && fi <= 2 && !b.hitSet.has(p)) {
+          if (fi === 1 && !b.fired) { b.fired = true; this.sfx.heavySwing(); }
+          if (this.overlap(this.box(b, 55, 90, 100), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg * 1.3, b.x, 300); }
+        }
+        if (this.done(b)) { b.state = "free"; b.cd = 1 + Math.random() * 0.5; }
+        break;
+      }
+      case "pillars": {
+        const fi = this.frame(b);
+        if (fi >= 2 && !b.fired) { b.fired = true; this.summonPillars(b); }
+        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 1.2 : 1.8) + Math.random() * 0.6; }
         break;
       }
       case "slam": {
