@@ -643,7 +643,7 @@ export class GameScene extends Phaser.Scene {
       if (pr.owner === "enemy" && this.overlap(b, this.hurtbox(p))) {
         if (pr.kind === "wave" && !p.onGround) continue;
         const facing = pr.vx * p.face < 0;
-        if (pr.kind === "arrow" && p.state === "block" && facing) {
+        if ((pr.kind === "arrow" || pr.kind === "grace") && p.state === "block" && facing) {
           this.sfx.clang(); this.sparks.explode(6, pr.x, pr.y);
           pr.owner = "player"; pr.vx = -pr.vx * 1.2; pr.spr.setFlipX(!pr.spr.flipX); pr.spr.setTint(0xffe08a);
           continue;
@@ -917,13 +917,50 @@ export class GameScene extends Phaser.Scene {
     this.arena = [L - W, L];
     this.cameras.main.setBounds(L - W, 0, W, H);
     const act2 = this.level.act === 2;
-    const b = this.makeFighter("boss", CARRASCO, L - 70, act2 ? { ...STATS.boss, hp: 1200, dmg: 26 } : STATS.boss);
-    if (this.level.bossTint) b.spr.setTint(this.level.bossTint);
+    const b = this.makeFighter("boss", act2 ? GRANDMASTER : CARRASCO, L - 70, act2 ? { ...STATS.boss, hp: 1200, dmg: 26, speed: 52 } : STATS.boss);
+    if (this.level.bossTint && !act2) b.spr.setTint(this.level.bossTint);
     b.face = -1; b.cd = 2.2; b.entered = true; b.state = "intro";
     b.y = -40; b.vy = 0;
     this.enemies.push(b);
     this.boss = b;
     this.sfx.intensity = 2;
+  }
+
+  isGrandMaster(b: Fighter) { return b.def === GRANDMASTER || b.def === GRANDMASTER_BLESSED; }
+
+  summonPillars(b: Fighter) {
+    const p = this.player;
+    const xs = [p.x, p.x - 90, p.x + 90].map((x) => Phaser.Math.Clamp(x, this.arena![0] + 30, this.arena![1] - 30));
+    for (const x of xs) {
+      const warn = this.add.ellipse(x, GROUND - 2, 44, 8, 0xffe08a, 0.5).setDepth(13);
+      this.tweens.add({ targets: warn, alpha: 0.15, yoyo: true, repeat: -1, duration: 120 });
+      this.pillars.push({ warn, beam: null, x, t: 0, hit: false });
+    }
+    this.sfx.roar();
+    void b;
+  }
+
+  updatePillars(dt: number) {
+    const p = this.player;
+    this.pillars = this.pillars.filter((pl) => {
+      pl.t += dt;
+      if (pl.t < 0.9) return true; // warning phase
+      if (!pl.beam) {
+        pl.warn.destroy();
+        pl.beam = this.add.rectangle(pl.x, GROUND - 55, 26, 110, 0xffe08a, 0.85).setDepth(14);
+        this.cameras.main.flash(90, 255, 240, 180);
+        this.sfx.slam();
+        this.sparks.explode(16, pl.x, GROUND - 40);
+      }
+      const beamLife = pl.t - 0.9;
+      if (beamLife < 0.35 && !pl.hit && Math.abs(p.x - pl.x) < 20 && p.y > GROUND - 110) {
+        pl.hit = true;
+        this.damagePlayer(20, pl.x, 160);
+      }
+      pl.beam.setAlpha(0.85 * Math.max(0, 1 - beamLife / 0.5));
+      if (beamLife > 0.5) { pl.beam.destroy(); return false; }
+      return true;
+    });
   }
 
   bossDefeated(b: Fighter) {
