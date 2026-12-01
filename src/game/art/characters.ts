@@ -426,6 +426,10 @@ export const BISHOP: CharacterDef = {
   anims: {
     idle: idleAnim({ wpn: -0.5, armF: [0.7, 1.4], armB: [0.3, 0.8] }),
     walk: runAnim({ amp: 0.4, lean: 0.08, wpn: -0.5, armF: [0.7, 1.4], fps: 8 }),
+    bell: {
+      fps: 7,
+      frames: range(9).map((i) => pose({ ...stance, lean: -0.08, armF: [2.1 + Math.sin(i * 1.7) * 0.3, 2.6 + Math.sin(i * 1.7) * 0.3], armB: [0.3, 0.8], wpn: i * 1.7, bell: true, cape: 0.4 })),
+    },
     shoot: {
       fps: 7,
       frames: [

@@ -78,6 +78,7 @@ export class Sound {
   slam() { this.tone(70, 0.6, "sine", 0.9, 0.4); this.noise(0.5, 180, 0.6, 1, 0.5); }
   roar() { this.tone(90, 1.2, "sawtooth", 0.4, 0.6); this.noise(1.0, 300, 0.5, 0.6, 0.5); }
   arrow() { this.noise(0.15, 3000, 4, 0.2, 0.5); }
+  bell() { [784, 1568, 2117, 3136].forEach((f, i) => this.tone(f, 1.4 - i * 0.2, "sine", 0.16 / (i + 1), 0.999)); }
   pickup() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.15, "triangle", 0.2, 1, i * 0.07)); }
   death() { this.tone(160, 0.5, "sawtooth", 0.25, 0.3); }
 

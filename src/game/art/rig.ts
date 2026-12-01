@@ -16,6 +16,7 @@ export interface Pose {
   shieldUp?: boolean | undefined;
   bow?: number; // bow draw 0..1
   glow?: boolean; // weapon glow
+  bell?: boolean; // bishop exchanges staff for the ceremonial bell
 }
 
 export const basePose = (): Pose => ({
@@ -320,6 +321,14 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   }
 
   function drawWeapon(hd: [number, number]) {
+    if (p.bell) {
+      line(add(hd, [0, -2 * s]), add(hd, [0, 2 * s]), 2, 0x6a4826);
+      polyT([add(hd, [-2 * s, 1 * s]), add(hd, [2 * s, 1 * s]), add(hd, [4 * s, 7 * s]), add(hd, [-4 * s, 7 * s])], 0xc89a3a);
+      line(add(hd, [-4 * s, 7 * s]), add(hd, [4 * s, 7 * s]), 2, 0xffdf86);
+      line(add(hd, [-1 * s, 2 * s]), add(hd, [-2 * s, 6 * s]), 1, 0xffdf86);
+      discT(add(hd, [Math.sin(p.wpn) * 2 * s, 8 * s]), s, 0x705139);
+      return;
+    }
     const a = p.wpn;
     const dir: [number, number] = [Math.cos(a), Math.sin(a)];
     const nrm: [number, number] = [-dir[1], dir[0]];
