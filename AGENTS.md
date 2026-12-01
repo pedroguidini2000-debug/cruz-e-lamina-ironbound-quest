@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Test combat state transitions with a lightweight Phaser mock, and verify rendering in the browser; this isolates attack regressions without requiring a GPU in unit tests.

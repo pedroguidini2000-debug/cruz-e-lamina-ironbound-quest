@@ -571,8 +571,8 @@ export class GameScene extends Phaser.Scene {
           if (dist > s.range || dy > 30) { e.vx = e.face * s.speed; this.play(e, "walk"); }
           else { e.vx = 0; this.play(e, "idle"); }
           if (e.cd <= 0 && dist <= s.range + 6 && dy < 30 && !p.dead) {
-            const a = e.kind === "templar" || e.kind === "order" ? (Math.random() < 0.5 ? "atk2" : "atk") : "atk";
-            e.state = a; e.hitSet.clear(); e.vx = 0; this.play(e, a, true);
+            const a = e.kind === "templar" || e.kind === "order" || e.kind === "paladin" ? (Math.random() < 0.5 ? "atk2" : "atk") : "atk";
+            e.state = a; e.hitSet.clear(); e.fired = false; e.vx = 0; this.play(e, a, true);
           }
         }
         break;
@@ -601,7 +601,7 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case "shoot": {
-        if (this.frame(e) >= 4 && !e.fired) { e.fired = true; this.fireArrow(e); }
+        if (this.frame(e) >= (e.kind === "bishop" ? 3 : 4) && !e.fired) { e.fired = true; this.fireArrow(e); }
         if (this.done(e)) { e.state = "free"; e.cd = s.cd + Math.random(); }
         break;
       }
@@ -938,7 +938,9 @@ export class GameScene extends Phaser.Scene {
 
   summonPillars(b: Fighter) {
     const p = this.player;
-    const xs = [p.x, p.x - 90, p.x + 90].map((x) => Phaser.Math.Clamp(x, this.arena![0] + 30, this.arena![1] - 30));
+    const arena = this.arena;
+    if (!arena) return;
+    const xs = [...new Set([p.x, p.x - 90, p.x + 90].map((x) => Phaser.Math.Clamp(x, arena[0] + p.st.w / 2, arena[1] - p.st.w / 2)))];
     for (const x of xs) {
       const warn = this.add.ellipse(x, GROUND - 2, 44, 8, 0xffe08a, 0.5).setDepth(13);
       this.tweens.add({ targets: warn, alpha: 0.15, yoyo: true, repeat: -1, duration: 120 });
