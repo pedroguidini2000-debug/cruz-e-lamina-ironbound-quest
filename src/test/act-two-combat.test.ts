@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Math: { Clamp: (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)) } } }));
 
-import { GameScene } from "@/game/engine";
+import { GameScene, settings } from "@/game/engine";
 import { PALADIN, ORDER_KNIGHT } from "@/game/art/characters";
+import { healedHp, steerGrace } from "@/game/grace";
 
 function fixture(kind = "paladin") {
   const scene = Object.create(GameScene.prototype) as GameScene;
@@ -12,7 +13,18 @@ function fixture(kind = "paladin") {
   return { scene, fighter: fighter as unknown as Parameters<GameScene["updateEnemy"]>[0] };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); settings.difficulty = 1; });
+
+function blessingFixture() {
+  const { scene } = fixture();
+  const visual = () => {
+    const obj = { setDepth: () => obj, play: () => obj, setPosition: vi.fn(), setAlpha: vi.fn(), destroy: vi.fn(), stop: vi.fn(), explode: vi.fn() };
+    return obj;
+  };
+  Object.assign(scene, { arena: [0, 480], angel: null, angelCooldown: 0, fireWarnings: [], projs: [], enemies: [],
+    sfx: { bell: vi.fn() }, add: { sprite: visual, image: visual, ellipse: visual, particles: visual }, time: { delayedCall: vi.fn() } });
+  return scene;
+}
 
 describe("Act II combat regressions", () => {
   it("selects the paladin sacred cut and emits one wave on each new attack", () => {
@@ -56,5 +68,80 @@ describe("Act II combat regressions", () => {
   it("keeps charge animations available for both charger enemies", () => {
     expect(PALADIN.anims["charge"]?.frames.length).toBeGreaterThan(0);
     expect(ORDER_KNIGHT.anims["charge"]?.frames.length).toBeGreaterThan(0);
+  });
+
+  it("rings once on frame 3 and finishes the bishop special", () => {
+    const { scene, fighter } = fixture("bishop");
+    Object.assign(scene, { arena: [0, 480], angel: null, angelCooldown: 0, summonAngel: vi.fn() });
+    scene.player.x = 260;
+    scene.updateEnemy(fighter, 0);
+    expect(fighter.state).toBe("bell");
+    expect(scene.angelCooldown).toBe(14);
+    scene.frame = () => 2;
+    scene.updateEnemy(fighter, 0);
+    expect(scene.summonAngel).not.toHaveBeenCalled();
+    scene.frame = () => 3;
+    scene.updateEnemy(fighter, 0); scene.updateEnemy(fighter, 0);
+    expect(scene.summonAngel).toHaveBeenCalledTimes(1);
+    scene.done = () => true;
+    scene.updateEnemy(fighter, 0);
+    expect(fighter.state).toBe("free");
+  });
+
+  it("heals every living enemy including the boss once, never Malik or dead enemies", () => {
+    const scene = blessingFixture();
+    const { fighter } = fixture();
+    scene.enemies = ["paladin", "bishop", "boss"].map((kind) => ({ ...fighter, kind, hp: 20, max: 100 })) as typeof scene.enemies;
+    scene.enemies.push({ ...fighter, hp: 0, max: 100, dead: true });
+    scene.player.hp = 30;
+    scene.summonAngel();
+    scene.updateBlessings(2.5); scene.updateBlessings(0.2);
+    expect(scene.enemies.map((e) => e.hp)).toEqual([28, 28, 28, 0]);
+    expect(scene.player.hp).toBe(30);
+    expect(healedHp(97, 100, false, "bishop")).toBe(100);
+    expect(healedHp(30, 100, false, "player")).toBe(30);
+  });
+
+  it("drops exactly three vertical fires in distinct random lanes only on hard", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    for (const difficulty of [0.6, 1, 1.5]) {
+      settings.difficulty = difficulty;
+      const scene = blessingFixture();
+      scene.summonAngel();
+      for (let i = 0; i < 60; i++) scene.updateBlessings(0.1);
+      expect(scene.projs).toHaveLength(difficulty === 1.5 ? 3 : 0);
+      if (difficulty === 1.5) {
+        expect(new Set(scene.projs.map((pr) => pr.x)).size).toBe(3);
+        expect(scene.projs.every((pr) => pr.vx === 0 && pr.vy === 180 && pr.kind === "fire")).toBe(true);
+      }
+      expect(scene.angel).toBeNull();
+    }
+  });
+
+  it("steers grace toward Malik for 1.5 seconds and stops tracking after reflection", () => {
+    const { scene, fighter } = fixture("bishop");
+    const obj = { setDepth: () => obj, setPosition: vi.fn(), setFlipX: () => obj, setTint: vi.fn(), destroy: vi.fn(), flipX: false };
+    Object.assign(scene, { projs: [], enemies: [], add: { image: () => obj }, tweens: { add: vi.fn() }, sfx: { arrow: vi.fn(), clang: vi.fn() }, sparks: { explode: vi.fn() } });
+    scene.fireArrow = GameScene.prototype.fireArrow;
+    scene.fireArrow(fighter);
+    const projectile = scene.projs[0];
+    if (!projectile) throw new Error("Missing bishop projectile");
+    expect(projectile.track).toBe(1.5);
+    scene.player.y = 150; scene.player.st.h = 40;
+    scene.updateProjs(0.1);
+    expect(projectile.vy).toBeLessThan(0);
+    scene.updateProjs(1.4);
+    const vy = projectile.vy;
+    scene.player.y = 260;
+    scene.updateProjs(0.1);
+    expect(projectile.vy).toBe(vy);
+    projectile.track = 1; scene.player.state = "block"; scene.player.face = -1;
+    projectile.vx = 150; scene.overlap = () => true;
+    scene.updateProjs(0);
+    expect(projectile.owner).toBe("player");
+    expect(projectile.track).toBe(0);
+    expect(projectile.vx).toBeLessThan(0);
+    expect(Math.hypot(projectile.vx, projectile.vy ?? 0)).toBeCloseTo(180);
+    expect(Math.hypot(...Object.values(steerGrace(150, 0, 100, -50, 0.1)))).toBeCloseTo(150);
   });
 });

@@ -16,6 +16,8 @@ import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, GRANDMASTER, GR
 import { bakeNearSkyline, bakeFlags, bakeMerchant, FLAG_W, FLAG_H, FLAG_FRAMES, MERCH_W, MERCH_H, MERCH_FRAMES } from "./art/scenery";
 import type { EnemyKind, LevelDef } from "./levels";
 import type { Sound } from "./audio";
+import { bakeAngel, bakeSiege, ANGEL_W, ANGEL_H, ANGEL_FRAMES } from "./art/blessings";
+import { steerGrace, GRACE_TRACK_SECONDS, ANGEL_COOLDOWN, ANGEL_FIRE_TIMES, angelFireCount, healedHp } from "./grace";
 
 export const W = 480;
 export const H = 270;
@@ -82,8 +84,9 @@ interface Fighter {
   entered: boolean;
 }
 
-interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace"; life: number; owner: "enemy" | "player" }
+interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy?: number; track?: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace" | "fire"; life: number; owner: "enemy" | "player" }
 interface Pillar { warn: Phaser.GameObjects.Ellipse; beam: Phaser.GameObjects.Rectangle | null; x: number; t: number; hit: boolean }
+interface Angel { spr: Phaser.GameObjects.Sprite; dust: Phaser.GameObjects.Particles.ParticleEmitter; left: number; right: number; t: number; healed: boolean; fires: number; fireXs: number[] }
 
 const PLAYER_ATK: Record<string, { dmg: number; frames: number[]; reach: number; w: number; knock: number; heavy?: boolean }> = {
   atk1: { dmg: 10, frames: [2], reach: 18, w: 30, knock: 60 },
@@ -127,6 +130,9 @@ export class GameScene extends Phaser.Scene {
   merchantX = -1;
   merchantSpr: Phaser.GameObjects.Sprite | null = null;
   pillars: Pillar[] = [];
+  angel: Angel | null = null;
+  angelCooldown = 3;
+  fireWarnings: { spr: Phaser.GameObjects.Ellipse; x: number; y: number; t: number }[] = [];
   prompt = "";
   coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; t: number }[] = [];
   skyline: Phaser.GameObjects.TileSprite[] = [];
@@ -188,13 +194,9 @@ export class GameScene extends Phaser.Scene {
       if (rnd() < 0.5) gr.fillStyle(rnd() < 0.5 ? dark : light).fillRect(x + Math.floor(rnd() * 4), GROUND + 5 + Math.floor(rnd() * 28), 2 + Math.floor(rnd() * 5), 1);
     }
     for (const p of this.level.platforms) {
-      gr.fillStyle(0x1a1210).fillRect(p.x - 1, p.y - 1, p.w + 2, 12);
-      gr.fillStyle(0x7a6450).fillRect(p.x, p.y, p.w, 10);
-      gr.fillStyle(0xa48a6a).fillRect(p.x, p.y, p.w, 2);
-      for (let x = p.x + 8; x < p.x + p.w; x += 16) gr.fillStyle(0x4a3a2e).fillRect(x, p.y + 2, 1, 8);
-      gr.fillStyle(0x4a3a2e).fillRect(p.x, p.y + 6, p.w, 1);
-      gr.fillStyle(0x2a1e18).fillRect(p.x + 4, p.y + 10, 3, GROUND - p.y - 10);
-      gr.fillStyle(0x2a1e18).fillRect(p.x + p.w - 7, p.y + 10, 3, GROUND - p.y - 10);
+      const key = `siege_${p.w}_${GROUND - p.y}`;
+      if (!this.textures.exists(key)) this.textures.addCanvas(key, bakeSiege(p.w, GROUND - p.y));
+      this.add.image(p.x - 4, p.y, key).setOrigin(0).setDepth(6);
     }
 
     this.buildWorld();
@@ -308,6 +310,7 @@ export class GameScene extends Phaser.Scene {
     this.updateProjs(dt);
     this.updateOrbs(dt);
     this.updatePillars(dt);
+    this.updateBlessings(dt);
     this.updateWaves();
     this.enemies = this.enemies.filter((e) => e.spr.active);
     this.bg.tilePositionX = (this.cameras.main.scrollX * 0.15) / this.bgScale;
@@ -559,6 +562,12 @@ export class GameScene extends Phaser.Scene {
     switch (e.state) {
       case "free": {
         e.face = dx > 0 ? 1 : -1;
+        if (e.kind === "bishop" && e.entered && this.arena && !p.dead && !this.angel && this.angelCooldown <= 0 && e.cd <= 0) {
+          this.angelCooldown = ANGEL_COOLDOWN;
+          e.state = "bell"; e.fired = false; e.vx = 0;
+          this.play(e, "bell", true);
+          break;
+        }
         if (s.ranged) {
           if (dist < 110) { e.vx = -e.face * s.speed; this.play(e, "walk"); }
           else if (dist > 220 || !e.entered) { e.vx = e.face * s.speed; this.play(e, "walk"); }
@@ -605,6 +614,12 @@ export class GameScene extends Phaser.Scene {
         if (this.done(e)) { e.state = "free"; e.cd = s.cd + Math.random(); }
         break;
       }
+      case "bell": {
+        e.vx = 0;
+        if (this.frame(e) >= 3 && !e.fired) { e.fired = true; this.summonAngel(); }
+        if (this.done(e)) { e.state = "free"; e.cd = s.cd; }
+        break;
+      }
       case "hurt": case "block":
         e.t -= dt; e.vx *= Math.pow(0.02, dt);
         if (e.t <= 0) { e.state = "free"; e.cd = Math.max(e.cd, 0.4); }
@@ -621,7 +636,7 @@ export class GameScene extends Phaser.Scene {
       this.sfx.arrow();
       const spr = this.add.image(e.x, y, "grace").setDepth(15);
       this.tweens.add({ targets: spr, angle: 360, repeat: -1, duration: 900 });
-      this.projs.push({ spr, x: e.x + e.face * 12, y, vx: e.face * 150, w: 10, h: 10, dmg: e.st.dmg, kind: "grace", life: 3.5, owner: "enemy" });
+      this.projs.push({ spr, x: e.x + e.face * 12, y, vx: e.face * 150, vy: 0, track: GRACE_TRACK_SECONDS, w: 10, h: 10, dmg: e.st.dmg, kind: "grace", life: 3.5, owner: "enemy" });
       return;
     }
     this.sfx.arrow();
@@ -645,7 +660,11 @@ export class GameScene extends Phaser.Scene {
   updateProjs(dt: number) {
     const p = this.player;
     for (const pr of this.projs) {
-      pr.x += pr.vx * dt; pr.life -= dt;
+      if (pr.kind === "grace" && pr.owner === "enemy" && (pr.track ?? 0) > 0 && !p.dead) {
+        const velocity = steerGrace(pr.vx, pr.vy ?? 0, p.x - pr.x, p.y - p.st.h / 2 - pr.y, Math.min(dt, pr.track ?? 0));
+        pr.vx = velocity.vx; pr.vy = velocity.vy; pr.track = Math.max(0, (pr.track ?? 0) - dt);
+      }
+      pr.x += pr.vx * dt; pr.y += (pr.vy ?? 0) * dt; pr.life -= dt;
       pr.spr.setPosition(Math.round(pr.x), Math.round(pr.y));
       const b = { x1: pr.x - pr.w / 2, x2: pr.x + pr.w / 2, y1: pr.y - pr.h / 2, y2: pr.y + pr.h / 2 };
       if (pr.owner === "enemy" && this.overlap(b, this.hurtbox(p))) {
@@ -653,7 +672,7 @@ export class GameScene extends Phaser.Scene {
         const facing = pr.vx * p.face < 0;
         if ((pr.kind === "arrow" || pr.kind === "grace") && p.state === "block" && facing) {
           this.sfx.clang(); this.sparks.explode(6, pr.x, pr.y);
-          pr.owner = "player"; pr.vx = -pr.vx * 1.2; pr.spr.setFlipX(!pr.spr.flipX); pr.spr.setTint(0xffe08a);
+          pr.owner = "player"; pr.vx = -pr.vx * 1.2; pr.vy = -(pr.vy ?? 0) * 1.2; pr.track = 0; pr.spr.setFlipX(!pr.spr.flipX); pr.spr.setTint(0xffe08a);
           continue;
         }
         this.damagePlayer(pr.dmg, pr.x - pr.vx);
@@ -683,6 +702,69 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------ waves / flow
+  summonAngel() {
+    if (!this.arena || this.angel || this.player.dead) return;
+    const [left, right] = this.arena;
+    this.sfx.bell();
+    const spr = this.add.sprite(left - ANGEL_W / 2, 48, "angel", "a0").setDepth(16).play("angel_fly");
+    const dust = this.add.particles(0, 0, "px", {
+      speedY: { min: 32, max: 52 }, speedX: { min: -12, max: 12 }, lifespan: 3400,
+      tint: [0xffdf86, 0xfff2b0, 0xc89a3a], scale: { start: 0.8, end: 0.3 },
+      alpha: { start: 0.85, end: 0 }, frequency: 55,
+    }).setDepth(11);
+    const fireXs = Array.from({ length: angelFireCount(settings.difficulty) }, (_, i) => left + 24 + (i + 0.15 + Math.random() * 0.7) * (right - left - 48) / 3);
+    this.angel = { spr, dust, left, right, t: 0, healed: false, fires: 0, fireXs };
+    this.angelCooldown = ANGEL_COOLDOWN;
+  }
+
+  updateBlessings(dt: number) {
+    this.angelCooldown = Math.max(0, this.angelCooldown - dt);
+    const angel = this.angel;
+    if (angel) {
+      angel.t += dt;
+      const x = angel.left - ANGEL_W / 2 + (angel.right - angel.left + ANGEL_W) * angel.t / 5;
+      const y = 48 + Math.sin(angel.t * 3) * 3;
+      angel.spr.setPosition(x, y); angel.dust.setPosition(x, y + 20);
+      // One shared blessing per crossing, including the boss, never Malik or corpses.
+      if (!angel.healed && angel.t >= 2.5) {
+        angel.healed = true;
+        for (const enemy of this.enemies) {
+          const hp = healedHp(enemy.hp, enemy.max, enemy.dead, enemy.kind);
+          if (hp > enemy.hp) {
+            enemy.hp = hp;
+            const glow = this.add.particles(enemy.x, enemy.y - enemy.st.h / 2, "px", {
+              tint: [0xffdf86, 0xfff2b0], speed: 20, lifespan: 500, quantity: 10, emitting: false,
+              scale: { start: 1, end: 0 },
+            }).setDepth(14);
+            glow.explode(10);
+            this.time.delayedCall(600, () => glow.destroy());
+          }
+        }
+      }
+      const fireAt = ANGEL_FIRE_TIMES[angel.fires];
+      const fireX = angel.fireXs[angel.fires];
+      if (fireAt !== undefined && fireX !== undefined && angel.t >= fireAt) {
+        const warning = this.add.ellipse(fireX, GROUND - 2, 28, 6, 0xff9a2a, 0.65).setDepth(13);
+        this.fireWarnings.push({ spr: warning, x: fireX, y: y + 20, t: 0 });
+        angel.fires++;
+      }
+      if (angel.t >= 5) {
+        angel.spr.destroy(); angel.dust.stop();
+        this.time.delayedCall(3500, () => angel.dust.destroy());
+        this.angel = null;
+      }
+    }
+    this.fireWarnings = this.fireWarnings.filter((warning) => {
+      warning.t += dt;
+      warning.spr.setAlpha(0.35 + Math.sin(warning.t * 24) * 0.25);
+      if (warning.t < 0.7) return true;
+      warning.spr.destroy();
+      const spr = this.add.image(warning.x, warning.y, "angel_fire").setDepth(15);
+      this.projs.push({ spr, x: warning.x, y: warning.y, vx: 0, vy: 180, w: 12, h: 18, dmg: 14, kind: "fire", life: 1.2, owner: "enemy" });
+      return false;
+    });
+  }
+
   updateWaves() {
     const p = this.player;
     const L = this.level.length;
@@ -725,6 +807,18 @@ export class GameScene extends Phaser.Scene {
   makeArt() {
     const key = `sky_${this.level.skyline}`;
     const g = this.add.graphics();
+    if (!this.textures.exists("angel")) {
+      const tex = this.textures.addCanvas("angel", bakeAngel());
+      if (tex) for (let f = 0; f < ANGEL_FRAMES; f++) tex.add(`a${f}`, 0, f * ANGEL_W, 0, ANGEL_W, ANGEL_H);
+    }
+    if (!this.anims.exists("angel_fly")) this.anims.create({ key: "angel_fly", frames: Array.from({ length: ANGEL_FRAMES }, (_, f) => ({ key: "angel", frame: `a${f}` })), frameRate: 9, repeat: -1 });
+    if (!this.textures.exists("angel_fire")) {
+      g.fillStyle(0xa82a1b).fillEllipse(7, 14, 14, 14);
+      g.fillStyle(0xf47a24).fillTriangle(1, 14, 7, 0, 13, 14).fillEllipse(7, 14, 10, 12);
+      g.fillStyle(0xffdf86).fillEllipse(7, 15, 6, 8);
+      g.fillStyle(0xfff2b0).fillRect(6, 13, 2, 4);
+      g.generateTexture("angel_fire", 14, 22); g.clear();
+    }
     if (!this.textures.exists("crate")) {
       g.fillStyle(0x1a0e08).fillRect(0, 0, 20, 20);
       g.fillStyle(0x8a5a2a).fillRect(1, 1, 18, 18);
