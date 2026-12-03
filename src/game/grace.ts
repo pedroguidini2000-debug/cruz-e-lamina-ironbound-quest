@@ -11,6 +11,8 @@ export function steerGrace(vx: number, vy: number, dx: number, dy: number, dt: n
 
 export const GRACE_TRACK_SECONDS = 1.5;
 export const ANGEL_HEAL = 8;
+export const ANGEL_SHIELD_HP = 24;
+export const ANGEL_SHIELD_SECONDS = 8;
 export const ANGEL_COOLDOWN = 14;
 export const ANGEL_FIRE_TIMES = [0.8, 2.2, 3.6] as const;
 export function angelFireCount(difficulty: number) { return difficulty >= 1.5 ? 3 : 0; }

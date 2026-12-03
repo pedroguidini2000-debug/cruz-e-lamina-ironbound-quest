@@ -17,7 +17,7 @@ import { bakeNearSkyline, bakeFlags, bakeMerchant, FLAG_W, FLAG_H, FLAG_FRAMES, 
 import type { EnemyKind, LevelDef } from "./levels";
 import type { Sound } from "./audio";
 import { bakeAngel, bakeSiege, ANGEL_W, ANGEL_H, ANGEL_FRAMES } from "./art/blessings";
-import { steerGrace, GRACE_TRACK_SECONDS, ANGEL_COOLDOWN, ANGEL_FIRE_TIMES, angelFireCount, healedHp } from "./grace";
+import { steerGrace, GRACE_TRACK_SECONDS, ANGEL_COOLDOWN, ANGEL_FIRE_TIMES, ANGEL_SHIELD_HP, ANGEL_SHIELD_SECONDS, angelFireCount, healedHp } from "./grace";
 
 export const W = 480;
 export const H = 270;
@@ -82,9 +82,12 @@ interface Fighter {
   st: Stats;
   dead: boolean;
   entered: boolean;
+  blessingHp?: number;
+  blessingTime?: number;
+  blessingAura?: Phaser.GameObjects.Image;
 }
 
-interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy?: number; track?: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace" | "fire"; life: number; owner: "enemy" | "player" }
+interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy?: number; track?: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace" | "fire" | "groundFire"; life: number; owner: "enemy" | "player" }
 interface Pillar { warn: Phaser.GameObjects.Ellipse; beam: Phaser.GameObjects.Rectangle | null; x: number; t: number; hit: boolean }
 interface Angel { spr: Phaser.GameObjects.Sprite; dust: Phaser.GameObjects.Particles.ParticleEmitter; left: number; right: number; t: number; healed: boolean; fires: number; fireXs: number[] }
 
@@ -525,7 +528,15 @@ export class GameScene extends Phaser.Scene {
       this.freeze(40);
       return;
     }
-    e.hp -= dmg;
+    const absorbed = Math.min(dmg, e.blessingHp ?? 0);
+    if (absorbed > 0) {
+      e.blessingHp = (e.blessingHp ?? 0) - absorbed;
+      this.sparks.explode(14, hx, hy);
+      this.sfx.clang();
+      if (e.blessingHp <= 0) { e.blessingAura?.destroy(); delete e.blessingAura; }
+      if (absorbed >= dmg) return;
+    }
+    e.hp -= dmg - absorbed;
     this.energy = Math.min(100, this.energy + 4);
     this.combo++; this.comboT = 2;
     this.sfx.hit();
@@ -706,13 +717,20 @@ export class GameScene extends Phaser.Scene {
 
   updateProjs(dt: number) {
     const p = this.player;
-    for (const pr of this.projs) {
+    for (const pr of [...this.projs]) {
+      if (pr.life <= 0) continue;
       if (pr.kind === "grace" && pr.owner === "enemy" && (pr.track ?? 0) > 0 && !p.dead) {
         const velocity = steerGrace(pr.vx, pr.vy ?? 0, p.x - pr.x, p.y - p.st.h / 2 - pr.y, Math.min(dt, pr.track ?? 0));
         pr.vx = velocity.vx; pr.vy = velocity.vy; pr.track = Math.max(0, (pr.track ?? 0) - dt);
       }
       pr.x += pr.vx * dt; pr.y += (pr.vy ?? 0) * dt; pr.life -= dt;
+      if (pr.kind === "fire" && pr.y + pr.h / 2 >= GROUND) {
+        pr.life = 0;
+        this.explodeAngelFire(pr.x, pr.dmg);
+        continue;
+      }
       pr.spr.setPosition(Math.round(pr.x), Math.round(pr.y));
+      if (pr.kind === "groundFire") pr.spr.setScale(1, 0.9 + Math.sin(pr.life * 30) * 0.1);
       const b = { x1: pr.x - pr.w / 2, x2: pr.x + pr.w / 2, y1: pr.y - pr.h / 2, y2: pr.y + pr.h / 2 };
       if (pr.owner === "enemy" && this.overlap(b, this.hurtbox(p))) {
         if (pr.kind === "wave" && !p.onGround) continue;
@@ -723,7 +741,7 @@ export class GameScene extends Phaser.Scene {
           continue;
         }
         this.damagePlayer(pr.dmg, pr.x - pr.vx);
-        pr.life = 0;
+        if (pr.kind !== "fire") pr.life = 0;
       } else if (pr.owner === "player") {
         for (const e of this.enemies) if (!e.dead && this.overlap(b, this.hurtbox(e))) { this.damageEnemy(e, 15, 80, false); pr.life = 0; break; }
       }
@@ -732,6 +750,20 @@ export class GameScene extends Phaser.Scene {
       if (pr.life > 0) return true;
       pr.spr.destroy(); return false;
     });
+  }
+
+  explodeAngelFire(x: number, dmg: number) {
+    const burst = this.add.particles(x, GROUND - 5, "px", {
+      tint: [0xffed9a, 0xff9a2a, 0xd84a25], speed: { min: 35, max: 110 },
+      angle: { min: 190, max: 350 }, gravityY: 170, lifespan: 450,
+      scale: { start: 1.4, end: 0 }, emitting: false,
+    }).setDepth(15);
+    burst.explode(24);
+    this.time.delayedCall(500, () => burst.destroy());
+    for (const direction of [-1, 1]) {
+      const spr = this.add.image(x, GROUND - 7, "angel_ground_fire").setDepth(15).setFlipX(direction < 0);
+      this.projs.push({ spr, x, y: GROUND - 7, vx: direction * 105, vy: 0, w: 20, h: 14, dmg, kind: "groundFire", life: 1.8, owner: "enemy" });
+    }
   }
 
   updateOrbs(dt: number) {
@@ -766,6 +798,16 @@ export class GameScene extends Phaser.Scene {
 
   updateBlessings(dt: number) {
     this.angelCooldown = Math.max(0, this.angelCooldown - dt);
+    for (const enemy of this.enemies) {
+      enemy.blessingTime = Math.max(0, (enemy.blessingTime ?? 0) - dt);
+      if (enemy.dead || enemy.blessingTime <= 0) {
+        enemy.blessingHp = 0;
+        enemy.blessingAura?.destroy(); delete enemy.blessingAura;
+      } else {
+        enemy.blessingAura?.setPosition(enemy.x, enemy.y - enemy.st.h / 2);
+        enemy.blessingAura?.setAlpha(0.65 + Math.sin(enemy.blessingTime * 5) * 0.12);
+      }
+    }
     const angel = this.angel;
     if (angel) {
       angel.t += dt;
@@ -776,6 +818,12 @@ export class GameScene extends Phaser.Scene {
       if (!angel.healed && angel.t >= 2.5) {
         angel.healed = true;
         for (const enemy of this.enemies) {
+          if (enemy.dead || enemy.kind === "player") continue;
+          enemy.blessingHp = ANGEL_SHIELD_HP;
+          enemy.blessingTime = ANGEL_SHIELD_SECONDS;
+          enemy.blessingAura?.destroy();
+          enemy.blessingAura = this.add.image(enemy.x, enemy.y - enemy.st.h / 2, "angel_shield")
+            .setDepth(13).setDisplaySize(enemy.st.w + 18, enemy.st.h + 10).setAlpha(0.75);
           const hp = healedHp(enemy.hp, enemy.max, enemy.dead, enemy.kind);
           if (hp > enemy.hp) {
             enemy.hp = hp;
@@ -807,7 +855,7 @@ export class GameScene extends Phaser.Scene {
       if (warning.t < 0.7) return true;
       warning.spr.destroy();
       const spr = this.add.image(warning.x, warning.y, "angel_fire").setDepth(15);
-      this.projs.push({ spr, x: warning.x, y: warning.y, vx: 0, vy: 180, w: 12, h: 18, dmg: 14, kind: "fire", life: 1.2, owner: "enemy" });
+      this.projs.push({ spr, x: warning.x, y: warning.y, vx: 0, vy: 180, w: 12, h: 18, dmg: 14, kind: "fire", life: 2, owner: "enemy" });
       return false;
     });
   }
@@ -854,6 +902,20 @@ export class GameScene extends Phaser.Scene {
   makeArt() {
     const key = `sky_${this.level.skyline}`;
     const g = this.add.graphics();
+    if (!this.textures.exists("angel_shield")) {
+      g.fillStyle(0xffdf86, 0.1).fillEllipse(18, 28, 32, 50);
+      g.lineStyle(1, 0xc89a3a, 0.75).strokeEllipse(18, 28, 34, 52);
+      g.lineStyle(1, 0xfff2b0, 0.9).strokeEllipse(18, 28, 29, 47);
+      g.fillStyle(0xffdf86).fillRect(17, 1, 2, 7).fillRect(14, 3, 8, 2);
+      g.generateTexture("angel_shield", 36, 56); g.clear();
+    }
+    if (!this.textures.exists("angel_ground_fire")) {
+      g.fillStyle(0xa82a1b).fillEllipse(12, 12, 24, 8);
+      g.fillStyle(0xf47a24).fillTriangle(1, 13, 9, 1, 17, 13).fillTriangle(9, 13, 18, 4, 23, 13);
+      g.fillStyle(0xffdf86).fillTriangle(5, 13, 10, 5, 14, 13).fillEllipse(15, 12, 14, 4);
+      g.fillStyle(0xfff2b0).fillRect(8, 11, 9, 2);
+      g.generateTexture("angel_ground_fire", 24, 16); g.clear();
+    }
     if (!this.textures.exists("angel")) {
       const tex = this.textures.addCanvas("angel", bakeAngel());
       if (tex) for (let f = 0; f < ANGEL_FRAMES; f++) tex.add(`a${f}`, 0, f * ANGEL_W, 0, ANGEL_W, ANGEL_H);

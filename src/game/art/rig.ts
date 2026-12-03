@@ -35,7 +35,7 @@ export const basePose = (): Pose => ({
 
 export const pose = (p: Partial<Pose>): Pose => ({ ...basePose(), ...p });
 
-export type HeadGear = "turban" | "helm" | "greathelm" | "crown" | "coif" | "hood" | "mitre";
+export type HeadGear = "turban" | "helm" | "greathelm" | "crown" | "coif" | "hood" | "mitre" | "angel";
 export type Weapon = "scimitar" | "sword" | "greatsword" | "hammer" | "bow" | "mace" | "royal" | "staff";
 
 export interface Look {
@@ -247,6 +247,25 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   function drawHead(h: [number, number], r: number) {
     const fwd = (k: number): [number, number] => [h[0] + k * s, h[1]];
     switch (look.head) {
+      case "angel": {
+        // Shoulder-length ringlets, shaded individually, framing an uncovered face.
+        for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+          const curl = add(h, [side * (r * 0.85 + Math.sin(i + p.air) * 0.4 * s), (-1 + i * 1.7) * s]);
+          discT(curl, 2 * s, darken(look.hair, 0.35));
+          discT(add(curl, [-0.3 * s, -0.5 * s]), 1.35 * s, look.hair);
+          discT(add(curl, [-0.5 * s, -0.8 * s]), 0.55 * s, lighten(look.hair, 0.4));
+        }
+        discT(h, r * 0.85, look.skin);
+        discT(add(h, [-0.8 * s, -0.5 * s]), r * 0.6, lighten(look.skin, 0.12));
+        for (let i = -2; i <= 2; i++) {
+          discT(add(h, [i * 1.25 * s, -r + Math.abs(i) * 0.3 * s]), 1.5 * s, look.hair);
+          discT(add(h, [i * 1.25 * s - 0.3 * s, -r - 0.4 * s + Math.abs(i) * 0.3 * s]), 0.65 * s, lighten(look.hair, 0.35));
+        }
+        line(add(h, [0.3 * s, -0.2 * s]), add(h, [1.5 * s, -0.2 * s]), 1, 0x536d78);
+        discT(add(h, [r * 0.65, 0.8 * s]), 0.7 * s, lighten(look.skin, 0.2));
+        line(add(h, [0.5 * s, 2 * s]), add(h, [1.5 * s, 2 * s]), 1, 0xb47872);
+        break;
+      }
       case "turban": {
         discT(h, r, look.skin);
         // hair/beard

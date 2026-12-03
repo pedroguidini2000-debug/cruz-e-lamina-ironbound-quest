@@ -21,7 +21,7 @@ afterEach(() => {
 function blessingFixture() {
   const { scene } = fixture();
   const visual = () => {
-    const obj = { setDepth: () => obj, play: () => obj, setPosition: vi.fn(), setAlpha: vi.fn(), destroy: vi.fn(), stop: vi.fn(), explode: vi.fn() };
+    const obj = { setDepth: () => obj, setDisplaySize: () => obj, setAlpha: () => obj, setFlipX: () => obj, setScale: vi.fn(), play: () => obj, setPosition: vi.fn(), destroy: vi.fn(), stop: vi.fn(), explode: vi.fn() };
     return obj;
   };
   Object.assign(scene, { arena: [0, 480], angel: null, angelCooldown: 0, fireWarnings: [], projs: [], enemies: [],
@@ -119,6 +119,47 @@ describe("Act II combat regressions", () => {
       }
       expect(scene.angel).toBeNull();
     }
+  });
+
+  it("shields all living enemies even at full health, excludes Malik and corpses, and expires", () => {
+    const scene = blessingFixture();
+    const { fighter } = fixture();
+    scene.enemies = ["paladin", "bishop", "boss"].map((kind) => ({ ...fighter, kind, hp: 100, max: 100 })) as typeof scene.enemies;
+    scene.enemies.push({ ...fighter, hp: 0, max: 100, dead: true });
+    scene.summonAngel(); scene.updateBlessings(2.5);
+    expect(scene.enemies.map((e) => e.blessingHp ?? 0)).toEqual([24, 24, 24, 0]);
+    expect(scene.player.blessingHp).toBeUndefined();
+    expect(scene.enemies[0]?.blessingTime).toBe(8);
+    scene.updateBlessings(8);
+    expect(scene.enemies.every((e) => e.blessingHp === 0 && !e.blessingAura)).toBe(true);
+  });
+
+  it("absorbs damage before health and carries excess damage through a broken shield", () => {
+    const { scene, fighter } = fixture();
+    fighter.kind = "boss"; fighter.hp = 100; fighter.blessingHp = 24;
+    fighter.st.shield = false;
+    Object.assign(fighter, { spr: { setTintFill: vi.fn() } });
+    Object.assign(scene, { sparks: { explode: vi.fn() }, sfx: { clang: vi.fn(), hit: vi.fn() }, time: { delayedCall: vi.fn() }, freeze: vi.fn(), cameras: { main: { shake: vi.fn() } }, energy: 0, combo: 0 });
+    scene.damageEnemy(fighter, 10, 0, false);
+    expect(fighter.hp).toBe(100); expect(fighter.blessingHp).toBe(14);
+    scene.damageEnemy(fighter, 20, 0, true);
+    expect(fighter.hp).toBe(94); expect(fighter.blessingHp).toBe(0);
+  });
+
+  it("explodes falling fire at ground contact into exactly two opposite ground flames", () => {
+    const scene = blessingFixture();
+    const spr = scene.add.image(200, 215, "angel_fire");
+    scene.projs.push({ spr, x: 200, y: 215, vx: 0, vy: 180, w: 12, h: 18, dmg: 14, kind: "fire", life: 2, owner: "enemy" });
+    scene.updateProjs(0.02);
+    expect(scene.projs).toHaveLength(1);
+    scene.updateProjs(0.1);
+    expect(scene.projs.map((p) => p.kind)).toEqual(["groundFire", "groundFire"]);
+    expect(scene.projs.map((p) => p.vx)).toEqual([-105, 105]);
+    expect(scene.projs.every((p) => p.y === 229 && p.vy === 0)).toBe(true);
+    scene.updateProjs(0.1);
+    expect(scene.projs.map((p) => p.x)).toEqual([189.5, 210.5]);
+    scene.updateProjs(2);
+    expect(scene.projs).toHaveLength(0);
   });
 
   it("grabs a siege ladder, climbs to its platform and descends back to the ground", () => {

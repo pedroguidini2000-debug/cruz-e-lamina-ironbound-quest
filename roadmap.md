@@ -9,3 +9,4 @@
 - [x] Substituir apoios simples por torres e andaimes de cerco em pixel art
 - [x] Testar novas regras de combate e conferir computador/celular
 - [x] Escalar escadas das torres com animação, teclado e controles de toque
+- [x] Escudo do anjo para inimigos, fogo dividido no chão e rosto com cachos loiros; testar e conferir no jogo

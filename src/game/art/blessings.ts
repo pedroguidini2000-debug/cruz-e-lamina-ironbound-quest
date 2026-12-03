@@ -26,8 +26,8 @@ export function bakeAngel() {
     pc.ellipse(45, 9, 8, 2, 0xc89a3a);
     pc.line(39, 8, 49, 8, 1, 0xffed9a);
     drawHuman(pc, {
-      skin: 0xd8b090, hair: 0xe4dcc6, tunic: 0xf1efe6, pants: 0xd6dbe0, boots: 0x909cad,
-      metal: 0xe4e8ed, accent: 0xe2b444, cape: 0xe4dcc6, head: "greathelm", headColor: 0xe4e8ed,
+      skin: 0xedc5a6, hair: 0xe2b444, tunic: 0xf1efe6, pants: 0xd6dbe0, boots: 0x909cad,
+      metal: 0xe4e8ed, accent: 0xe2b444, cape: 0xe4dcc6, head: "angel", headColor: 0xe4e8ed,
       weapon: "sword", plate: true, tabard: true, tabardColor: 0xf1efe6, crossColor: 0xe2b444, bulk: 4,
     }, pose({ lean: 0.05, legF: [0.1, -0.2], legB: [-0.35, -0.55], armF: [0.9, 1.3], armB: [-0.9, -0.5], wpn: 1.2, cape: 0.7, air: Math.sin(f / 6 * Math.PI * 2) }), 1.1, 44, 57);
     pc.outline(0x22202a);

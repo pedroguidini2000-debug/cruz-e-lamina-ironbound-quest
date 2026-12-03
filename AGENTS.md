@@ -11,4 +11,5 @@
 
 - Test combat state transitions with a lightweight Phaser mock, and verify rendering in the browser; this isolates attack regressions without requiring a GPU in unit tests.
 - Keep bishop blessings on the scene simulation clock with a shared summon cooldown; this prevents overlapping bishops from stacking heals and keeps pause behavior consistent.
+- Track angel shields as temporary damage absorption on fighters and split falling fire only on ground impact; this keeps protection and projectile lifecycles independent of visual effects.
 - Render siege structures from platform dimensions without changing collision surfaces; this preserves existing jump routes while replacing placeholder supports.
