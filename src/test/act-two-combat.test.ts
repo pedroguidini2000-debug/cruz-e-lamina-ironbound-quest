@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Math: { Clamp: (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)) } } }));
 
-import { GameScene, settings } from "@/game/engine";
-import { PALADIN, ORDER_KNIGHT } from "@/game/art/characters";
+import { GameScene, input, settings } from "@/game/engine";
+import { MALIK, PALADIN, ORDER_KNIGHT } from "@/game/art/characters";
 import { healedHp, steerGrace } from "@/game/grace";
 
 function fixture(kind = "paladin") {
@@ -13,7 +13,10 @@ function fixture(kind = "paladin") {
   return { scene, fighter: fighter as unknown as Parameters<GameScene["updateEnemy"]>[0] };
 }
 
-afterEach(() => { vi.restoreAllMocks(); settings.difficulty = 1; });
+afterEach(() => {
+  vi.restoreAllMocks(); settings.difficulty = 1;
+  for (const key of Object.keys(input) as (keyof typeof input)[]) input[key] = false;
+});
 
 function blessingFixture() {
   const { scene } = fixture();
@@ -116,6 +119,35 @@ describe("Act II combat regressions", () => {
       }
       expect(scene.angel).toBeNull();
     }
+  });
+
+  it("grabs a siege ladder, climbs to its platform and descends back to the ground", () => {
+    const { scene } = fixture();
+    const spr = { setAlpha: vi.fn(), anims: { timeScale: 1 } };
+    Object.assign(scene.player, { state: "free", x: 147, y: 236, vx: 0, vy: 0, onGround: true, inv: 0, dead: false, spr });
+    Object.assign(scene, { plats: [{ x: 100, y: 180, w: 90 }], ended: false, energy: 50, moveT: 0 });
+    expect(MALIK.anims["climb"]?.frames).toHaveLength(6);
+
+    input.jump = true; scene.prev = { ...input, jump: false };
+    scene.updatePlayer(0.1);
+    expect(scene.player.state).toBe("climb");
+    expect(scene.player.x).toBe(147);
+    scene.updatePlayer(0.1);
+    expect(scene.player.y).toBeCloseTo(227.5);
+    scene.player.y = 180.2; scene.updatePlayer(0.1);
+    expect(scene.player.y).toBe(180);
+    expect(scene.player.onGround).toBe(true);
+    expect(scene.player.state).toBe("free");
+
+    input.jump = false; input.block = true; scene.prev = { ...input, block: false };
+    scene.updatePlayer(0.1);
+    expect(scene.player.state).toBe("climb");
+    scene.updatePlayer(0.1);
+    expect(scene.player.y).toBeCloseTo(193.5);
+    scene.player.y = 235.9; scene.updatePlayer(0.1);
+    expect(scene.player.y).toBe(236);
+    expect(scene.player.onGround).toBe(true);
+    expect(scene.player.state).toBe("free");
   });
 
   it("steers grace toward Malik for 1.5 seconds and stops tracking after reflection", () => {

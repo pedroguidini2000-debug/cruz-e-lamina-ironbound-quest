@@ -255,6 +255,48 @@ export class GameScene extends Phaser.Scene {
   done(f: Fighter) { return !f.spr.anims.isPlaying; }
   pressed(k: Key) { return input[k] && !this.prev[k]; }
 
+  ladderAt(f: Fighter) {
+    for (const p of this.plats) {
+      // Matches the ladder baked into each siege tower; collision geometry stays unchanged.
+      const x = p.x + Math.round(p.w * 0.48) + 4;
+      if (Math.abs(f.x - x) <= 12 && f.y >= p.y - 1 && f.y <= GROUND + 1) return { x, top: p.y };
+    }
+    return null;
+  }
+
+  startClimb(ladder: { x: number; top: number }) {
+    const p = this.player;
+    p.state = "climb"; p.x = ladder.x;
+    p.y = Math.max(ladder.top + 6, Math.min(GROUND - 1, p.y));
+    p.vx = 0; p.vy = 0; p.onGround = false;
+    p.spr.anims.timeScale = 1;
+    this.play(p, "climb", true); this.sync(p);
+  }
+
+  updateClimb(dt: number) {
+    const p = this.player;
+    const ladder = this.ladderAt(p);
+    if (!ladder) { p.state = "free"; return; }
+    const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const direction = (input.block ? 1 : 0) - (input.jump ? 1 : 0);
+    p.vx = 0; p.vy = 0; p.onGround = false;
+    p.y += direction * 75 * dt;
+    if (p.y <= ladder.top) {
+      p.y = ladder.top; p.onGround = true; p.state = "free";
+      p.spr.anims.timeScale = 1; this.play(p, "idle", true);
+    } else if (p.y >= GROUND) {
+      p.y = GROUND; p.onGround = true; p.state = "free";
+      p.spr.anims.timeScale = 1; this.play(p, "idle", true);
+    } else if (move) {
+      // Left/right lets go without adding a new button on touch screens.
+      p.state = "free"; p.vx = move * 70; p.spr.anims.timeScale = 1;
+    } else {
+      this.play(p, "climb");
+      p.spr.anims.timeScale = direction === 0 ? 0 : 1;
+    }
+    this.sync(p);
+  }
+
   // ------------------------------------------------------------------ physics
   step(f: Fighter, dt: number, drop = false) {
     const wasGround = f.onGround;
@@ -346,9 +388,14 @@ export class GameScene extends Phaser.Scene {
 
     if (p.dead) { p.vx *= 0.9; this.step(p, dt); this.sync(p); return; }
     if (this.ended) { p.vx = 0; this.step(p, dt); this.sync(p); return; }
+    if (p.state === "climb") { this.updateClimb(dt); return; }
 
     if (free) {
       if (p.state === "land" && this.done(p)) p.state = "free";
+      const ladder = this.ladderAt(p);
+      if (ladder && ((input.jump && p.y > ladder.top + 1) || (input.block && p.y <= ladder.top + 1))) {
+        this.startClimb(ladder); return;
+      }
       if (p.onGround) {
         if (this.pressed("atk")) return this.startAttack("atk1");
         if (this.pressed("heavy") && this.energy >= 25) { this.energy -= 25; this.sfx.heavySwing(); return this.startAttack("heavy"); }
@@ -1009,6 +1056,9 @@ export class GameScene extends Phaser.Scene {
       } else if (this.merchantSpr && this.merchantSpr.anims.currentAnim?.key === "merchant_greet") {
         this.merchantSpr.play("merchant_idle");
       }
+    }
+    if (!prompt && !p.dead && !this.ended && (p.state === "free" || p.state === "climb") && this.ladderAt(p)) {
+      prompt = p.state === "climb" ? "◀ ▶: SOLTAR" : "W/↑ OU PUL: SUBIR · S/↓ OU ▼: DESCER";
     }
     this.prompt = prompt;
   }

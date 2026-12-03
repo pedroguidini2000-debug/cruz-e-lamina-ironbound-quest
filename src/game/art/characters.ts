@@ -115,6 +115,22 @@ export const MALIK: CharacterDef = {
     idle: idleAnim({ wpn: 0.45, armF: [0.55, 1.25] }),
     walk: runAnim({ amp: 0.45, lean: 0.12, wpn: 0.6, armF: [0.5, 1.1], fps: 10 }),
     run: runAnim({ amp: 0.85, lean: 0.32, wpn: 2.5 }),
+    climb: {
+      fps: 10,
+      repeat: -1,
+      frames: range(6).map((i) => {
+        const ph = (i / 6) * PI * 2;
+        const reach = Math.sin(ph);
+        return pose({
+          lean: 0, head: -0.08, cape: 0.08,
+          legF: [0.45 + reach * 0.45, -0.55 - Math.max(0, reach) * 0.65],
+          legB: [-0.35 - reach * 0.4, -0.5 - Math.max(0, -reach) * 0.65],
+          armF: [2.45 + reach * 0.3, 2.85 + reach * 0.2],
+          armB: [2.75 - reach * 0.3, 2.45 - reach * 0.2],
+          wpn: -0.9,
+        });
+      }),
+    },
     jump: {
       fps: 10,
       frames: [
