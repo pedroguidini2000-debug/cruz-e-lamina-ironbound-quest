@@ -13,3 +13,4 @@
 - Keep bishop blessings on the scene simulation clock with a shared summon cooldown; this prevents overlapping bishops from stacking heals and keeps pause behavior consistent.
 - Track angel shields as temporary damage absorption on fighters and split falling fire only on ground impact; this keeps protection and projectile lifecycles independent of visual effects.
 - Render siege structures from platform dimensions without changing collision surfaces; this preserves existing jump routes while replacing placeholder supports.
+- Keep each journey's unlocks, play time and merchant progression in its selected save slot; pass a slot snapshot into Phaser and write updates back through the save-slot module so parallel journeys never share upgrades.

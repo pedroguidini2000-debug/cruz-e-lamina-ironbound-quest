@@ -9,6 +9,8 @@ import story2 from "@/assets/story-2.jpg";
 import story3 from "@/assets/story-3.jpg";
 import bgArmy from "@/assets/bg-army.jpg";
 import portrait from "@/assets/malik-portrait.jpg";
+import { BookOpen, ChevronRight, Clock3, Coins, Play, RotateCcw, Settings2, Sparkles, Trash2 } from "lucide-react";
+import { formatPlayTime, progressPercent, type SaveSlot, type SlotId } from "@/game/saves";
 
 export const FX_CSS = `
 @keyframes fx-fade { 0%{opacity:0;filter:blur(6px);letter-spacing:.6em} 100%{opacity:1;filter:blur(0);letter-spacing:.2em} }
@@ -69,18 +71,79 @@ const Btn = (p: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button {...p} className="min-w-64 border-2 border-primary bg-card/90 px-5 py-3 font-pixel text-xs text-foreground transition hover:translate-x-1 hover:bg-primary hover:text-primary-foreground disabled:opacity-40" />
 );
 
-export function TitleMenu({ bg, onPlay, onOptions, onCredits, onHistory }: { bg: string; onPlay: () => void; onOptions: () => void; onCredits: () => void; onHistory: () => void }) {
+export function TitleMenu({ bg, hasSave, onNewGame, onContinue, onOptions, onCredits, onHistory }: { bg: string; hasSave: boolean; onNewGame: () => void; onContinue: () => void; onOptions: () => void; onCredits: () => void; onHistory: () => void }) {
   return (
-    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 overflow-hidden p-6">
-      <div className="fx-px absolute inset-0" style={{ backgroundImage: `linear-gradient(hsl(0 0% 0% / .5), hsl(0 0% 0% / .8)), url(${bg})`, backgroundSize: "cover", backgroundPosition: "center", animation: "fx-pan 20s ease-in-out infinite alternate" }} />
-      <Embers n={20} />
-      <div className="relative flex flex-col items-center gap-3" style={{ animation: "fx-in .8s ease-out both" }}>
-        <p className="font-pixel text-[10px] tracking-widest text-muted-foreground">OGUIDA PRODUÇÕES APRESENTA</p>
-        <h1 className="mb-6 text-center font-pixel text-3xl leading-tight text-primary drop-shadow-[0_4px_0_hsl(0_0%_0%)] sm:text-5xl">ENTRE A CRUZ<br />E A ESPADA</h1>
-        <Btn onClick={onPlay}>▶ JOGAR</Btn>
-        <Btn onClick={onHistory}>📜 HISTÓRIA</Btn>
-        <Btn onClick={onOptions}>⚙ OPÇÕES</Btn>
-        <Btn onClick={onCredits}>★ CRÉDITOS</Btn>
+    <div className="absolute inset-0 z-10 overflow-y-auto">
+      <div className="fx-px fixed inset-0" style={{ backgroundImage: `linear-gradient(90deg, var(--background) 0%, color-mix(in oklab, var(--background) 68%, transparent) 48%, transparent 100%), linear-gradient(0deg, color-mix(in oklab, var(--background) 88%, transparent), transparent 55%), url(${bg})`, backgroundSize: "cover", backgroundPosition: "center", animation: "fx-zoom 24s ease-in-out infinite alternate" }} />
+      <Embers n={28} />
+      <div className="relative flex min-h-full w-full max-w-7xl flex-col justify-center px-6 py-10 sm:px-12 lg:px-20" style={{ animation: "fx-in 1s ease-out both" }}>
+        <div className="max-w-2xl">
+          <p className="mb-3 flex items-center gap-3 font-pixel text-[8px] tracking-[.2em] text-muted-foreground sm:text-[10px]"><span className="h-px w-8 bg-primary" /> OGUIDA PRODUÇÕES APRESENTA</p>
+          <h1 className="font-pixel text-[clamp(1.65rem,5vw,4rem)] leading-[1.35] text-primary" style={{ textShadow: "0 5px 0 var(--background), 0 0 32px color-mix(in oklab, var(--primary) 18%, transparent)" }}>ENTRE A CRUZ<br /><span className="text-foreground">E A ESPADA</span></h1>
+          <p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground">Entre muralhas em chamas, uma amizade é a última luz.</p>
+        </div>
+        <nav className="mt-8 grid w-full max-w-sm gap-2" aria-label="Menu principal">
+          <MenuItem icon={<Play />} label="NEW GAME" detail="INICIAR UMA NOVA JORNADA" onClick={onNewGame} />
+          <MenuItem icon={<RotateCcw />} label="CONTINUE" detail={hasSave ? "RETOMAR SUA JORNADA" : "NENHUM JOGO SALVO"} onClick={onContinue} disabled={!hasSave} />
+          <MenuItem icon={<Settings2 />} label="SETTINGS" detail="ÁUDIO E DIFICULDADE" onClick={onOptions} />
+          <MenuItem icon={<Sparkles />} label="CREDITS" detail="OGUIDA PRODUÇÕES" onClick={onCredits} />
+        </nav>
+        <button onClick={onHistory} className="mt-5 flex w-fit items-center gap-2 border-b border-transparent pb-1 font-pixel text-[9px] text-muted-foreground transition hover:border-primary hover:text-primary"><BookOpen className="h-3.5 w-3.5" /> HISTÓRIA DAS CRUZADAS</button>
+        <p className="mt-8 font-pixel text-[7px] leading-5 text-muted-foreground">ASS: PEDRO GUIDINI · FINS EDUCACIONAIS</p>
+      </div>
+    </div>
+  );
+}
+
+function MenuItem({ icon, label, detail, onClick, disabled }: { icon: React.ReactNode; label: string; detail: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button onClick={onClick} disabled={disabled} className="group relative flex items-center gap-4 overflow-hidden border border-border/70 bg-background/55 px-4 py-3 text-left backdrop-blur-sm transition duration-300 hover:border-primary hover:bg-primary/10 hover:pl-6 focus-visible:border-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:pl-4">
+      <span className="absolute inset-y-0 left-0 w-0 bg-primary transition-all duration-300 group-hover:w-1 group-focus-visible:w-1" />
+      <span className="text-primary transition group-hover:scale-110 [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+      <span className="flex-1"><span className="block font-pixel text-[11px] tracking-wider text-foreground transition group-hover:text-primary">{label}</span><span className="mt-1 block font-pixel text-[6px] tracking-wider text-muted-foreground">{detail}</span></span>
+      <ChevronRight className="h-4 w-4 -translate-x-2 text-primary opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
+    </button>
+  );
+}
+
+export function SlotSelect({ slots, mode, onSelect, onDelete, onBack }: { slots: (SaveSlot | null)[]; mode: "new" | "continue"; onSelect: (id: SlotId) => void; onDelete: (id: SlotId) => void; onBack: () => void }) {
+  const [pending, setPending] = useState<{ id: SlotId; action: "overwrite" | "delete" } | null>(null);
+  const date = (value: string) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+  return (
+    <div className="absolute inset-0 z-20 overflow-y-auto bg-background/95 p-4 sm:p-8" style={{ animation: "fx-fade .45s both" }}>
+      <div className="mx-auto flex min-h-full w-full max-w-5xl flex-col justify-center py-6">
+        <div className="mb-6 text-center">
+          <p className="font-pixel text-[8px] tracking-[.25em] text-muted-foreground">ENTRE A CRUZ E A ESPADA</p>
+          <h2 className="mt-3 font-pixel text-xl text-primary sm:text-3xl">{mode === "new" ? "NOVA JORNADA" : "CONTINUAR"}</h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground">{mode === "new" ? "Escolha um espaço vazio ou substitua uma jornada existente." : "Escolha de qual jornada Malik continuará."}</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {slots.map((save, index) => {
+            const id = (index + 1) as SlotId;
+            const action = pending?.id === id ? pending.action : null;
+            const disabled = mode === "continue" && !save;
+            return (
+              <article key={id} className="relative min-h-72 overflow-hidden border-2 border-border bg-card/70 transition focus-within:border-primary hover:border-primary" style={{ animation: `fx-in .5s ${index * 100}ms both` }}>
+                <button disabled={disabled} onClick={() => save && mode === "new" ? setPending({ id, action: "overwrite" }) : onSelect(id)} className="flex h-full min-h-72 w-full flex-col p-5 text-left transition hover:bg-primary/5 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-35">
+                  <div className="flex items-center justify-between font-pixel text-[10px] text-primary"><span>SLOT 0{id}</span><span className="text-[7px] text-muted-foreground">{save ? "JORNADA ATIVA" : "JOGO VAZIO"}</span></div>
+                  {save ? (
+                    <>
+                      <div className="mt-5 flex items-center gap-4"><img src={portrait} alt="Retrato de Malik" className="h-16 w-16 border-2 border-primary object-cover [image-rendering:pixelated]" /><div><h3 className="font-pixel text-sm text-foreground">MALIK</h3><p className="mt-2 font-pixel text-[7px] text-accent">ATO {LEVELS[save.level]?.act ?? 1} · FASE {save.level + 1}</p></div></div>
+                      <div className="mt-5"><div className="flex justify-between font-pixel text-[7px] text-muted-foreground"><span>PROGRESSO</span><span>{progressPercent(save)}%</span></div><div className="mt-2 h-2 border border-border bg-muted"><div className="h-full bg-primary" style={{ width: `${progressPercent(save)}%` }} /></div></div>
+                      <dl className="mt-5 space-y-3 text-xs text-muted-foreground"><div className="flex items-center gap-2"><Clock3 className="h-3.5 w-3.5 text-primary" /><span>{formatPlayTime(save.playSeconds)}</span></div><div className="flex items-center gap-2"><Coins className="h-3.5 w-3.5 text-primary" /><span>{save.progress.coins} moedas · {save.progress.potions} poções</span></div><div><span className="block font-pixel text-[6px]">ÚLTIMA SESSÃO</span><span className="mt-1 block">{date(save.lastPlayed)}</span></div></dl>
+                      <span className="mt-auto pt-5 font-pixel text-[8px] text-primary">{mode === "new" ? "INICIAR NOVO JOGO →" : "CONTINUAR →"}</span>
+                    </>
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center py-8 text-center"><span className="font-pixel text-3xl text-muted-foreground">+</span><span className="mt-4 font-pixel text-[9px] text-foreground">NOVO JOGO</span><span className="mt-3 max-w-40 text-xs leading-5 text-muted-foreground">Uma nova história aguarda.</span></div>
+                  )}
+                </button>
+                {save && !action && <button onClick={() => setPending({ id, action: "delete" })} className="absolute right-3 top-12 p-2 text-muted-foreground transition hover:text-destructive" aria-label={`Excluir slot ${id}`}><Trash2 className="h-4 w-4" /></button>}
+                {action && <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background/95 p-5 text-center" style={{ animation: "fx-fade .2s both" }}><p className="font-pixel text-[9px] leading-5 text-destructive">{action === "delete" ? "EXCLUIR ESTA JORNADA?" : "SUBSTITUIR ESTE JOGO?"}</p><p className="text-xs leading-5 text-muted-foreground">O progresso deste slot será apagado. Esta ação não pode ser desfeita.</p><button onClick={() => { action === "delete" ? onDelete(id) : onSelect(id); setPending(null); }} className="w-full border-2 border-destructive px-3 py-3 font-pixel text-[8px] text-destructive transition hover:bg-destructive hover:text-destructive-foreground">CONFIRMAR</button><button onClick={() => setPending(null)} className="font-pixel text-[8px] text-muted-foreground hover:text-foreground">CANCELAR</button></div>}
+              </article>
+            );
+          })}
+        </div>
+        <div className="mt-6 text-center"><Btn onClick={onBack}>VOLTAR</Btn></div>
       </div>
     </div>
   );

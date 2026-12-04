@@ -3,10 +3,11 @@ import type Phaser from "phaser";
 import { LEVELS } from "@/game/levels";
 import { sound } from "@/game/audio";
 import bgCity from "@/assets/bg-city.jpg";
-import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
+import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, SlotSelect, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
 import portrait from "@/assets/malik-portrait.jpg";
+import { createSlot, DEFAULT_PROGRESS, deleteSlot, latestSlot, migrateLegacySlot, patchSlot, readSlot, readSlots, writeSlot, type GameProgress, type SaveSlot, type SlotId } from "@/game/saves";
 
-type Screen = "history" | "splash" | "title" | "options" | "credits" | "story" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Screen = "history" | "splash" | "title" | "slots" | "options" | "credits" | "story" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
 type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; prompt: string };
 type ShopItem = { id: string; name: string; desc: string; price: number };
 
@@ -15,8 +16,6 @@ const KEYMAP: Record<string, string> = {
   ArrowUp: "jump", KeyW: "jump", Space: "jump", KeyJ: "atk", KeyK: "heavy",
   KeyL: "dash", ShiftLeft: "dash", ArrowDown: "block", KeyS: "block", KeyE: "interact", KeyQ: "potion",
 };
-const SAVE = "ecee-save";
-
 export default function Game() {
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<Phaser.Game | null>(null);
@@ -29,12 +28,19 @@ export default function Game() {
   const [shopOpen, setShopOpen] = useState(false);
   const [shopItems, setShopItems] = useState<ShopItem[]>([]);
   const [toastMsg, setToastMsg] = useState<{ m: string; k: number } | null>(null);
+  const [slots, setSlots] = useState<(SaveSlot | null)[]>([null, null, null]);
+  const [activeSlot, setActiveSlot] = useState<SlotId | null>(null);
+  const [slotMode, setSlotMode] = useState<"new" | "continue">("new");
+  const activeSlotRef = useRef<SlotId | null>(null);
+  activeSlotRef.current = activeSlot;
   const sceneRef = useRef<{ buy(id: string): boolean } | null>(null);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(null), 2200); return () => clearTimeout(t); }, [toastMsg]);
 
   useEffect(() => {
-    const v = Number(localStorage.getItem(SAVE) || 1);
-    setUnlocked(Math.min(LEVELS.length, Math.max(1, v)));
+    migrateLegacySlot();
+    setSlots(readSlots());
+    const latest = latestSlot();
+    if (latest) setUnlocked(latest.unlocked);
     try { const o = JSON.parse(localStorage.getItem("ecee-opts") || "null"); if (o) setOpts(o); } catch {}
   }, []);
   const [opts, setOpts] = useState<Settings>({ music: 1, sfx: 1, diff: 1 });
@@ -43,9 +49,35 @@ export default function Game() {
     import("@/game/engine").then((m) => { m.settings.difficulty = DIFFS[opts.diff]!.v; });
   }, [opts]);
   const saveOpts = (o: Settings) => { setOpts(o); localStorage.setItem("ecee-opts", JSON.stringify(o)); };
-  const play = () => { sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic(); setScreen(localStorage.getItem("ecee-story") ? "menu" : "story"); };
+  const refreshSlots = () => setSlots(readSlots());
+  const patchActiveSlot = (patch: Partial<Omit<SaveSlot, "id" | "version">>) => {
+    const id = activeSlotRef.current;
+    if (!id) return;
+    patchSlot(id, patch);
+    refreshSlots();
+  };
+  const activateSlot = (save: SaveSlot) => {
+    activeSlotRef.current = save.id;
+    setActiveSlot(save.id);
+    setUnlocked(save.unlocked);
+    setLvl(save.level);
+  };
+  const selectSlot = (id: SlotId) => {
+    sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic();
+    if (slotMode === "new") {
+      const save = writeSlot(createSlot(id));
+      activateSlot(save);
+      setLvl(0); setUnlocked(1); setPaused(false); setShopOpen(false); setHud(null);
+      setScreen("story");
+      return;
+    }
+    const save = readSlot(id);
+    if (!save) return;
+    activateSlot(save);
+    setScreen("menu");
+  };
 
-  const stop = () => { game.current?.destroy(true); game.current = null; };
+  const stop = () => { game.current?.destroy(true); game.current = null; refreshSlots(); };
 
   useEffect(() => {
     if (screen !== "play" || !host.current) return;
@@ -58,7 +90,9 @@ export default function Game() {
         hud: (h) => setHud({ ...h, boss: h.boss ? { ...h.boss } : null }),
         complete: () => {
           const next = lvl + 2;
-          if (next > unlockedRef.current) { localStorage.setItem(SAVE, String(Math.min(next, LEVELS.length))); setUnlocked(Math.min(next, LEVELS.length)); }
+          const unlockedNext = Math.min(next, LEVELS.length);
+          if (next > unlockedRef.current) setUnlocked(unlockedNext);
+          patchActiveSlot({ unlocked: unlockedNext, level: Math.min(lvl + 1, LEVELS.length - 1), completed: lvl + 1 >= LEVELS.length, lastPlayed: new Date().toISOString() });
           setTimeout(() => { stop(); setScreen(lvl + 1 >= LEVELS.length ? "victory" : "complete"); }, 1200);
         },
         over: () => setTimeout(() => { stop(); setScreen("over"); }, 1200),
@@ -69,13 +103,27 @@ export default function Game() {
           g.scene.pause("game"); setShopOpen(true);
         },
         toast: (m) => setToastMsg({ m, k: Date.now() }),
-      }, sound);
+        progress: (progress: GameProgress) => patchActiveSlot({ progress, lastPlayed: new Date().toISOString() }),
+      }, sound, activeSlotRef.current ? readSlot(activeSlotRef.current)?.progress ?? { ...DEFAULT_PROGRESS } : { ...DEFAULT_PROGRESS });
     });
     return () => { alive = false; stop(); };
   }, [screen, lvl]);
 
   const unlockedRef = useRef(unlocked);
   unlockedRef.current = unlocked;
+
+  useEffect(() => {
+    if (screen !== "play" || paused || shopOpen || !activeSlot) return;
+    const id = activeSlot;
+    const timer = window.setInterval(() => {
+      const save = readSlot(id);
+      if (!save) return;
+      save.playSeconds += 1;
+      save.lastPlayed = new Date().toISOString();
+      writeSlot(save);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [screen, paused, shopOpen, activeSlot]);
 
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
@@ -101,7 +149,11 @@ export default function Game() {
     });
   };
 
-  const start = (i: number) => { sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic(); setLvl(i); setPaused(false); setShopOpen(false); setHud(null); setScreen("intro"); };
+  const start = (i: number) => {
+    sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic();
+    patchActiveSlot({ level: i, lastPlayed: new Date().toISOString() });
+    setLvl(i); setPaused(false); setShopOpen(false); setHud(null); setScreen("intro");
+  };
   const level = LEVELS[lvl]!;
 
   const touch = (k: string) => ({
@@ -173,11 +225,12 @@ export default function Game() {
 
       <style>{FX_CSS}</style>
       {screen === "splash" && <Splash onDone={() => setScreen("title")} />}
-      {screen === "title" && <TitleMenu bg={bgCity} onPlay={play} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} onHistory={() => setScreen("history")} />}
+      {screen === "title" && <TitleMenu bg={bgCity} hasSave={slots.some(Boolean)} onNewGame={() => { setSlotMode("new"); setScreen("slots"); }} onContinue={() => { setSlotMode("continue"); setSlots(readSlots()); setScreen("slots"); }} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} onHistory={() => setScreen("history")} />}
+      {screen === "slots" && <SlotSelect slots={readSlots()} mode={slotMode} onSelect={selectSlot} onDelete={(id) => { deleteSlot(id); if (activeSlot === id) { activeSlotRef.current = null; setActiveSlot(null); } refreshSlots(); }} onBack={() => { refreshSlots(); setScreen("title"); }} />}
       {screen === "history" && <History onBack={() => setScreen("title")} />}
       {screen === "options" && <Options s={opts} set={saveOpts} onBack={() => setScreen("title")} />}
       {screen === "credits" && <Credits onBack={() => setScreen("title")} />}
-      {screen === "story" && <Story onDone={() => { localStorage.setItem("ecee-story", "1"); setScreen("menu"); }} />}
+      {screen === "story" && <Story onDone={() => start(0)} />}
       {screen === "menu" && <WorldMap unlocked={unlocked} onPick={start} onBack={() => setScreen("title")} onStory={() => setScreen("story")} />}
 
       {screen === "intro" && (

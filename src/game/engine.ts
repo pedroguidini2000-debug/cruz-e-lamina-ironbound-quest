@@ -1,8 +1,11 @@
+import type { GameProgress } from "./saves";
+
 export const settings = { difficulty: 1 };
 /** Persistent progression: coins + merchant upgrades (saved in localStorage). */
-export const progress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
+export const progress: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
 const PKEY = "ecee-progress";
-export function loadProgress() {
+export function loadProgress(saved?: GameProgress) {
+  if (saved) { Object.assign(progress, saved); return; }
   try { Object.assign(progress, JSON.parse(localStorage.getItem(PKEY) || "{}")); } catch { /* ignore */ }
 }
 export function saveProgress() { localStorage.setItem(PKEY, JSON.stringify(progress)); }
@@ -45,6 +48,7 @@ export interface Hooks {
   over(): void;
   shop(): void;
   toast(msg: string): void;
+  progress?(value: GameProgress): void;
 }
 type Plat = { x: number; y: number; w: number };
 interface Crate { x: number; hp: number; img: Phaser.GameObjects.Image; plat: Plat }
@@ -139,10 +143,11 @@ export class GameScene extends Phaser.Scene {
   prompt = "";
   coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; t: number }[] = [];
   skyline: Phaser.GameObjects.TileSprite[] = [];
+  savedProgress: GameProgress | undefined;
 
-  constructor(level: LevelDef, hooks: Hooks, sfx: Sound) {
+  constructor(level: LevelDef, hooks: Hooks, sfx: Sound, savedProgress?: GameProgress) {
     super("game");
-    this.level = level; this.hooks = hooks; this.sfx = sfx;
+    this.level = level; this.hooks = hooks; this.sfx = sfx; this.savedProgress = savedProgress;
   }
 
   preload() {
@@ -220,7 +225,7 @@ export class GameScene extends Phaser.Scene {
     }).setDepth(9);
 
     // --- player
-    loadProgress();
+    loadProgress(this.savedProgress);
     this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: progress.maxHp, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
     this.player.face = 1;
 
@@ -1064,9 +1069,13 @@ export class GameScene extends Phaser.Scene {
   usePotion() {
     const p = this.player;
     if (progress.potions <= 0 || p.hp >= p.max || p.dead) return;
-    progress.potions--; saveProgress();
+    progress.potions--; this.persistProgress();
     p.hp = Math.min(p.max, p.hp + 50); this.sfx.pickup(); this.sparks.explode(14, p.x, p.y - 20);
     this.hooks.toast("+50 VIDA");
+  }
+
+  persistProgress() {
+    this.hooks.progress?.({ ...progress });
   }
 
   /** Called by the shop UI. Returns false when the player can't afford it. */
@@ -1077,7 +1086,7 @@ export class GameScene extends Phaser.Scene {
     if (id === "potion") progress.potions++;
     if (id === "vigor") { progress.maxHp += 20; this.player.max = progress.maxHp; this.player.hp += 20; }
     if (id === "blade") progress.dmg = Math.round((progress.dmg + 0.15) * 100) / 100;
-    saveProgress(); this.sfx.pickup(); this.pushHud();
+    this.persistProgress(); this.sfx.pickup(); this.pushHud();
     return true;
   }
 
@@ -1094,7 +1103,7 @@ export class GameScene extends Phaser.Scene {
       }
       return true;
     });
-    if (this.coinsFx.length === 0 && progress.coins) saveProgress();
+    if (this.coinsFx.length === 0 && progress.coins) this.persistProgress();
     if (this.pressed("potion")) this.usePotion();
     let prompt = "";
     if (!this.arena && !p.dead && !this.ended && p.onGround) {
@@ -1109,7 +1118,7 @@ export class GameScene extends Phaser.Scene {
           const roll = Math.random();
           if (roll < 0.5) { progress.potions++; this.hooks.toast(`BAÚ: ${gold} MOEDAS + POÇÃO`); }
           else { p.hp = p.max; this.hooks.toast(`BAÚ: ${gold} MOEDAS + VIDA CHEIA`); }
-          saveProgress(); this.sfx.pickup();
+          this.persistProgress(); this.sfx.pickup();
         }
       } else if (this.merchantX >= 0 && Math.abs(this.merchantX - p.x) < 24) {
         prompt = "E: COMERCIANTE";
@@ -1335,7 +1344,7 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
-export function createGame(parent: HTMLElement, level: LevelDef, hooks: Hooks, sfx: Sound) {
+export function createGame(parent: HTMLElement, level: LevelDef, hooks: Hooks, sfx: Sound, savedProgress?: GameProgress) {
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -1344,7 +1353,7 @@ export function createGame(parent: HTMLElement, level: LevelDef, hooks: Hooks, s
     pixelArt: true,
     backgroundColor: "#0a0606",
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: new GameScene(level, hooks, sfx),
+    scene: new GameScene(level, hooks, sfx, savedProgress),
     audio: { noAudio: true },
     banner: false,
   });
