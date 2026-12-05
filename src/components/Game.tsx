@@ -6,8 +6,10 @@ import bgCity from "@/assets/bg-city.jpg";
 import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, SlotSelect, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
 import portrait from "@/assets/malik-portrait.jpg";
 import { createSlot, DEFAULT_PROGRESS, deleteSlot, latestSlot, migrateLegacySlot, patchSlot, readSlot, readSlots, writeSlot, type GameProgress, type SaveSlot, type SlotId } from "@/game/saves";
+import { Cutscene } from "@/components/Cutscene";
+import { INTRO_SCENES } from "@/game/intro-scenes";
 
-type Screen = "history" | "splash" | "title" | "slots" | "options" | "credits" | "story" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Screen = "history" | "splash" | "title" | "slots" | "options" | "credits" | "story" | "cinematic" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
 type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; prompt: string };
 type ShopItem = { id: string; name: string; desc: string; price: number };
 
@@ -46,7 +48,7 @@ export default function Game() {
   const [opts, setOpts] = useState<Settings>({ music: 1, sfx: 1, diff: 1 });
   useEffect(() => {
     sound.setMusic(opts.music); sound.setSfx(opts.sfx);
-    import("@/game/engine").then((m) => { m.settings.difficulty = DIFFS[opts.diff]!.v; });
+    import("@/game/engine").then((m) => { m.settings.difficulty = DIFFS[opts.diff]?.v ?? 1; });
   }, [opts]);
   const saveOpts = (o: Settings) => { setOpts(o); localStorage.setItem("ecee-opts", JSON.stringify(o)); };
   const refreshSlots = () => setSlots(readSlots());
@@ -68,13 +70,13 @@ export default function Game() {
       const save = writeSlot(createSlot(id));
       activateSlot(save);
       setLvl(0); setUnlocked(1); setPaused(false); setShopOpen(false); setHud(null);
-      setScreen("story");
+      setScreen("cinematic");
       return;
     }
     const save = readSlot(id);
     if (!save) return;
     activateSlot(save);
-    setScreen("menu");
+    setScreen(save.introCompleted ? "menu" : "cinematic");
   };
 
   const stop = () => { game.current?.destroy(true); game.current = null; refreshSlots(); };
@@ -86,7 +88,9 @@ export default function Game() {
       setShopItems(SHOP.map((i) => ({ ...i })));
       if (!alive || !host.current) return;
       inputRef.current = input as unknown as Record<string, boolean>;
-      game.current = createGame(host.current, LEVELS[lvl]!, {
+      const selectedLevel = LEVELS[lvl];
+      if (!selectedLevel) return;
+      game.current = createGame(host.current, selectedLevel, {
         hud: (h) => setHud({ ...h, boss: h.boss ? { ...h.boss } : null }),
         complete: () => {
           const next = lvl + 2;
@@ -129,7 +133,7 @@ export default function Game() {
     const set = (e: KeyboardEvent, v: boolean) => {
       if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (shopOpen) closeShop(); else togglePause(); } return; }
       const k = KEYMAP[e.code];
-      if (k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
+      if (screen === "play" && k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
     };
     const d = (e: KeyboardEvent) => set(e, true), u = (e: KeyboardEvent) => set(e, false);
     window.addEventListener("keydown", d); window.addEventListener("keyup", u);
@@ -154,7 +158,12 @@ export default function Game() {
     patchActiveSlot({ level: i, lastPlayed: new Date().toISOString() });
     setLvl(i); setPaused(false); setShopOpen(false); setHud(null); setScreen("intro");
   };
-  const level = LEVELS[lvl]!;
+  const finishCinematic = () => {
+    patchActiveSlot({ introCompleted: true, level: 0, lastPlayed: new Date().toISOString() });
+    setLvl(0); setPaused(false); setShopOpen(false); setHud(null); setScreen("play");
+  };
+  const level = LEVELS[lvl] ?? LEVELS[0];
+  if (!level) return null;
 
   const touch = (k: string) => ({
     onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); if (inputRef.current) inputRef.current[k] = true; },
@@ -231,6 +240,7 @@ export default function Game() {
       {screen === "options" && <Options s={opts} set={saveOpts} onBack={() => setScreen("title")} />}
       {screen === "credits" && <Credits onBack={() => setScreen("title")} />}
       {screen === "story" && <Story onDone={() => start(0)} />}
+      {screen === "cinematic" && <Cutscene scenes={INTRO_SCENES} onDone={finishCinematic} />}
       {screen === "menu" && <WorldMap unlocked={unlocked} onPick={start} onBack={() => setScreen("title")} onStory={() => setScreen("story")} />}
 
       {screen === "intro" && (

@@ -161,3 +161,27 @@
   --destructive: oklch(0.58 0.22 27);
   --border: oklch(0.35 0.04 40);
 }
+
+/* Illustrated narrative presentation, independent of the Phaser canvas. */
+@keyframes cinema-camera {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.09) translateX(-1%); }
+}
+@keyframes cinema-arrive {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cinema-reveal {
+  0%, 18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.cinema-image { animation: cinema-camera 22s ease-in-out forwards; image-rendering: pixelated; }
+.cinema-dialogue { animation: cinema-arrive .45s ease-out both; }
+.cinema-curtain { animation: cinema-reveal 1.6s ease-out forwards; }
+.cinema-title { animation: cinema-arrive 1s ease-out both; }
+.cinema-caption { text-shadow: 0 2px 6px var(--background); }
+.cinema-panel { background: linear-gradient(180deg, color-mix(in oklab, var(--background) 94%, transparent), var(--background)); }
+@media (prefers-reduced-motion: reduce) {
+  .cinema-image, .cinema-dialogue, .cinema-curtain, .cinema-title { animation: none; }
+  .cinema-curtain { opacity: 0; }
+}

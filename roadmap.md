@@ -12,7 +12,7 @@
 - [x] Escudo do anjo para inimigos, fogo dividido no chão e rosto com cachos loiros; testar e conferir no jogo
 
 ## Atualização cinematográfica
-- [ ] Etapa 1: tela inicial com NEW GAME / CONTINUE / SETTINGS / CREDITS e três slots persistentes
+- [x] Etapa 1: tela inicial com NEW GAME / CONTINUE / SETTINGS / CREDITS e três slots persistentes
 - [ ] Etapa 2: motor de cutscenes, diálogos progressivos e bustos recortados
 - [ ] Etapa 3: quatro cenas narrativas com Malik, Dulik e o Bispo da Nova Ordem
 - [ ] Etapa 4: ligar o fim da introdução diretamente à primeira fase

@@ -13,6 +13,7 @@ export type SaveSlot = {
   unlocked: number;
   level: number;
   completed: boolean;
+  introCompleted: boolean;
   progress: GameProgress;
 };
 
@@ -25,7 +26,7 @@ export function createSlot(id: SlotId, now = new Date()): SaveSlot {
   const stamp = now.toISOString();
   return {
     version: 1, id, character: "Malik", createdAt: stamp, lastPlayed: stamp,
-    playSeconds: 0, unlocked: 1, level: 0, completed: false, progress: { ...DEFAULT_PROGRESS },
+    playSeconds: 0, unlocked: 1, level: 0, completed: false, introCompleted: false, progress: { ...DEFAULT_PROGRESS },
   };
 }
 
@@ -44,6 +45,7 @@ export function readSlot(id: SlotId, storage: Storage = localStorage): SaveSlot 
       unlocked: Math.round(clamp(finite(value.unlocked, 1), 1, LEVELS.length)),
       level: Math.round(clamp(finite(value.level, 0), 0, LEVELS.length - 1)),
       completed: value.completed === true,
+      introCompleted: value.introCompleted !== false,
       progress: {
         coins: Math.max(0, Math.round(finite(p.coins, 0))),
         maxHp: Math.max(100, finite(p.maxHp, 100)),
@@ -91,6 +93,7 @@ export function migrateLegacySlot(storage: Storage = localStorage, now = new Dat
   const legacyProgress = storage.getItem("ecee-progress");
   if (!legacyLevel && !legacyProgress) return;
   const save = createSlot(1, now);
+  save.introCompleted = true;
   save.unlocked = Math.round(clamp(finite(Number(legacyLevel), 1), 1, LEVELS.length));
   save.level = save.unlocked - 1;
   try {
