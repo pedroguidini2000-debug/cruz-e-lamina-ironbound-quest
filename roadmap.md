@@ -13,6 +13,12 @@
 
 ## Atualização cinematográfica
 - [x] Etapa 1: tela inicial com NEW GAME / CONTINUE / SETTINGS / CREDITS e três slots persistentes
-- [ ] Etapa 2: motor de cutscenes, diálogos progressivos e bustos recortados
-- [ ] Etapa 3: quatro cenas narrativas com Malik, Dulik e o Bispo da Nova Ordem
-- [ ] Etapa 4: ligar o fim da introdução diretamente à primeira fase
+- [x] Etapa 2: motor de cutscenes, diálogos progressivos e bustos recortados
+- [x] Etapa 3: quatro cenas narrativas com Malik, Dulik e o Bispo da Nova Ordem
+- [x] Etapa 4: ligar o fim da introdução diretamente à primeira fase
+
+## Revisão da introdução
+- [x] Refazer os quatro fundos apenas com ambientes, sem personagens
+- [x] Destacar bustos fiéis centralizados sobre seus diálogos
+- [x] Separar trilha calma/dramática das cutscenes e acrescentar bips de fala
+- [x] Conferir introdução e retorno ao jogo em computador e celular

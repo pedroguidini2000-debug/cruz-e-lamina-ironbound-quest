@@ -1,4 +1,6 @@
-/** Tiny WebAudio synth: sfx + a looping Middle-Eastern drone/percussion track. */
+import { CINEMATIC_SCORES, dialogueFrequency, type MusicMood } from "./cinematic-score";
+
+/** Tiny WebAudio synth: combat and separate prologue compositions. */
 export class Sound {
   ctx: AudioContext | null = null;
   master: GainNode | null = null;
@@ -7,6 +9,8 @@ export class Sound {
   muted = false;
   private step = 0;
   private nextT = 0;
+  private musicMode: MusicMood = "game";
+  private musicSources = new Set<AudioScheduledSourceNode>();
   intensity = 0;
 
   init() {
@@ -63,6 +67,10 @@ export class Sound {
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(dest ?? this.master);
+    if (dest === this.musicGain) {
+      this.musicSources.add(o);
+      o.onended = () => this.musicSources.delete(o);
+    }
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -82,24 +90,54 @@ export class Sound {
   pickup() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.15, "triangle", 0.2, 1, i * 0.07)); }
   death() { this.tone(160, 0.5, "sawtooth", 0.25, 0.3); }
 
-  startMusic() {
-    if (!this.ctx || this.musicTimer !== null) return;
+  dialogueBlip(portrait?: string) {
+    this.tone(dialogueFrequency(portrait), .045, "triangle", .065, .72);
+  }
+
+  stopMusic() {
+    if (this.musicTimer !== null) window.clearInterval(this.musicTimer);
+    this.musicTimer = null;
+    for (const source of this.musicSources) { try { source.stop(); } catch {} }
+    this.musicSources.clear();
+  }
+
+  startMusic(mode: MusicMood = "game") {
+    if (!this.ctx || (this.musicTimer !== null && this.musicMode === mode)) return;
+    this.stopMusic();
+    this.musicMode = mode;
+    this.step = 0;
     this.nextT = this.ctx.currentTime + 0.1;
     // D phrygian dominant
     const scale = [146.8, 155.6, 185, 196, 220, 233.1, 261.6, 293.7];
     const melody = [0, 1, 2, 1, 0, -1, 4, 3, 2, 1, 2, 3, 4, 5, 4, 2];
     this.musicTimer = window.setInterval(() => {
-      const c = this.ctx!;
+      const c = this.ctx;
+      const mg = this.musicGain;
+      if (!c || !mg) return;
       while (this.nextT < c.currentTime + 0.3) {
         const s = this.step % 16;
         const when = this.nextT - c.currentTime;
-        const mg = this.musicGain!;
+        if (mode !== "game") {
+          const score = CINEMATIC_SCORES[mode];
+          const note = score.notes[this.step % score.notes.length];
+          if (note !== undefined) {
+            this.tone(note, score.beat * 2.5, score.wave, score.gain, 1, when, mg);
+            if (this.step % 4 === 0) {
+              this.tone(score.bass, score.beat * 4, "sine", .18, 1, when, mg);
+              this.tone(note * 1.5, score.beat * 3, "sine", .04, 1, when, mg);
+            }
+          }
+          this.nextT += score.beat;
+          this.step++;
+          continue;
+        }
         if (s % 4 === 0) this.tone(73.4, 0.5, "sine", 0.5, 0.6, when, mg); // dum
         if (s % 4 === 2 || (this.intensity > 0 && s % 2 === 1)) this.tone(260, 0.08, "triangle", 0.12, 0.5, when, mg); // tek
         if (s % 16 === 0) this.tone(73.4, 2.4, "sawtooth", 0.06, 1, when, mg); // drone
         if (s % 2 === 0) {
-          const m = melody[(Math.floor(this.step / 2)) % 16]!;
-          if (m >= 0) this.tone(scale[m]! * 2, 0.32, "square", 0.04, 1, when, mg);
+          const m = melody[(Math.floor(this.step / 2)) % 16];
+          const note = m !== undefined && m >= 0 ? scale[m] : undefined;
+          if (note !== undefined) this.tone(note * 2, 0.32, "square", 0.04, 1, when, mg);
         }
         this.nextT += this.intensity > 0 ? 0.13 : 0.17;
         this.step++;

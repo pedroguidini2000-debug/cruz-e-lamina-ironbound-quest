@@ -1,13 +1,13 @@
 import type { CinematicScene } from "./cinematic";
-import childhood from "@/assets/cinema-childhood.webp.asset.json";
-import interrogation from "@/assets/cinema-interrogation.webp.asset.json";
-import betrayal from "@/assets/cinema-betrayal.webp.asset.json";
-import gate from "@/assets/cinema-gate.webp.asset.json";
+import childhood from "@/assets/environment-childhood.webp.asset.json";
+import interrogation from "@/assets/environment-interrogation.webp.asset.json";
+import betrayal from "@/assets/environment-betrayal.webp.asset.json";
+import gate from "@/assets/environment-gate.webp.asset.json";
 
 export const INTRO_SCENES: readonly CinematicScene[] = [
   {
     id: "childhood", title: "26 ANOS ATRÁS...", location: "Uma pequena vila árabe", image: childhood.url,
-    alt: "Malik e Dulik crianças se conhecem em um mercado tranquilo da vila árabe.",
+    alt: "Mercado vazio da vila árabe, com palmeiras, bancas e casas de pedra ao sol.",
     lines: [
       { speaker: "DULIK", portrait: "dulikChild", text: "Você sempre fica sozinho por aqui?" },
       { speaker: "MALIK", portrait: "malikChild", text: "Não gosto muito de conversar com os outros." },
@@ -20,7 +20,7 @@ export const INTRO_SCENES: readonly CinematicScene[] = [
   },
   {
     id: "interrogation", title: "DIAS ATUAIS...", location: "O castelo da Nova Ordem", image: interrogation.url,
-    alt: "Malik adulto encurralado por guardas diante do Bispo da Nova Ordem com auréola flamejante.",
+    alt: "Salão vazio do castelo da Nova Ordem, com vitrais, velas e um trono ao fundo.",
     lines: [
       { speaker: "BISPO DA NOVA ORDEM", portrait: "bishop", text: "A sua vila permanece fora do alcance da Ordem. Diga-me onde encontrá-la, Malik." },
       { speaker: "MALIK", portrait: "malik", text: "Lá só há famílias. Gente que nunca levantou uma espada contra vocês." },
@@ -34,7 +34,7 @@ export const INTRO_SCENES: readonly CinematicScene[] = [
   },
   {
     id: "betrayal", title: "A PROMESSA QUEBRADA", location: "À saída do castelo", image: betrayal.url,
-    alt: "Malik desacordado no chão do castelo, com o Carrasco e o comandante da Ordem sobre ele.",
+    alt: "Saída deserta do castelo, entre tochas, portões e bandeiras da Nova Ordem.",
     lines: [
       { speaker: "BISPO DA NOVA ORDEM", portrait: "bishop", text: "A Graça agradece sua colaboração." },
       { speaker: "MALIK", portrait: "malik", text: "Então... posso ir?" },
@@ -45,7 +45,7 @@ export const INTRO_SCENES: readonly CinematicScene[] = [
   },
   {
     id: "gate", title: "O PORTÃO DA VILA", location: "Onde antes havia um lar", image: gate.url,
-    alt: "Malik ferido ajoelhado no portão diante de casas destruídas, fumaça e chamas.",
+    alt: "Portão vazio da vila diante de casas destruídas, fumaça e chamas na noite.",
     lines: [
       { speaker: "NARRADOR", text: "Ao despertar, Malik reconheceu o portão. Além dele, só restavam fogo, escombros e silêncio." },
       { speaker: "MALIK", portrait: "malik", text: "Não... não pode ser..." },

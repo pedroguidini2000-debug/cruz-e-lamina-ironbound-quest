@@ -22,6 +22,9 @@ export default function Game() {
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<Phaser.Game | null>(null);
   const [screen, setScreen] = useState<Screen>("splash");
+  useEffect(() => {
+    if (screen !== "cinematic") sound.startMusic();
+  }, [screen]);
   const [lvl, setLvl] = useState(0);
   const [unlocked, setUnlocked] = useState(1);
   const [paused, setPaused] = useState(false);

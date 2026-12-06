@@ -177,6 +177,13 @@
 }
 .cinema-image { animation: cinema-camera 22s ease-in-out forwards; image-rendering: pixelated; }
 .cinema-dialogue { animation: cinema-arrive .45s ease-out both; }
+.cinema-bust { width: min(520px, 80vw); height: min(480px, 85%); margin-left: max(-260px, -40vw); }
+@media (max-height: 550px) {
+  .cinema-panel { min-height: 0; padding-top: 12px; padding-bottom: 8px; }
+  .cinema-panel p[aria-label] { min-height: 48px; font-size: 16px; line-height: 24px; }
+  .cinema-panel p.font-pixel { margin-bottom: 4px; }
+  .cinema-panel > div:last-child { margin-top: 4px; }
+}
 .cinema-curtain { animation: cinema-reveal 1.6s ease-out forwards; }
 .cinema-title { animation: cinema-arrive 1s ease-out both; }
 .cinema-caption { text-shadow: 0 2px 6px var(--background); }
