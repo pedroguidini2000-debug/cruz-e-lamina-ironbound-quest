@@ -39,6 +39,8 @@ export const INTRO_SCENES: readonly CinematicScene[] = [
       { speaker: "BISPO DA NOVA ORDEM", portrait: "bishop", text: "A Graça agradece sua colaboração." },
       { speaker: "MALIK", portrait: "malik", text: "Então... posso ir?" },
       { speaker: "BISPO DA NOVA ORDEM", portrait: "bishop", text: "Guardas. Deixem-no desacordado. Depois, levem-no ao portão da vila que ele nos entregou." },
+      { speaker: "PALADINO", text: "Sim, senhor." },
+      { speaker: "CARRASCO", text: "Como ordenar, senhor." },
       { speaker: "MALIK", portrait: "malik", text: "Não... você prometeu!" },
       { speaker: "NARRADOR", text: "O primeiro golpe o derrubou. Os seguintes apagaram sua voz. A promessa do Bispo não resistiu nem até a saída do castelo." },
     ],
