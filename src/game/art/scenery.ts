@@ -3,6 +3,7 @@ import { PixelCanvas, darken, lighten, rng } from "./PixelCanvas";
 /** Hand-structured pixel-art scenery: the near skyline row (detailed buildings), the merchant and waving banners. */
 const OUT = 0x0c0707;
 const LIT = 0xffa040, LIT2 = 0xffd88a, DARKWIN = 0x1a0f0e, GOLD = 0xc89a3a;
+const LIT_FLAME = 0xffd060;
 const HOLY = 0xffe9a8; // sacred highlight (cross / blade glints)
 export type Theme = "city" | "fortress" | "camp" | "harbor";
 const BASE = 236;
@@ -313,10 +314,10 @@ export function bakeMerchant(): HTMLCanvasElement {
     for (let i = 5; i < 44; i += 6) { pc.px(i, 59, GOLD); pc.px(i + 1, 60, lighten(RUG, 0.3)); pc.px(i - 1, 60, lighten(RUG, 0.3)); }
     for (let i = 3; i < 46; i += 2) pc.px(i, 62, GOLD); // fringe
     pc.disc(9, 54, 3, 0xd02a2a); pc.px(8, 52, 0xff8a8a); pc.px(11, 55, 0x8a1818); pc.px(9, 50, 0x3a6a2a); // apples
-    pc.rect(15, 51, 4, 5, GOLD); pc.rect(16, 50, 2, 1, 0xfff2a0); pc.px(15, 51, 0xfff2a0); pc.px(18, 54, darken(GOLD, 0.35)); // lamp
-    if (f % 2 === 0) pc.px(17, 49, LIT_FLAME); // lamp flame flickers
-    pc.disc(38, 53, 3, 0x3a6a8a); pc.px(37, 51, 0x8ac0e0); pc.px(40, 55, 0x24445a); // vase
-    pc.rect(28, 52, 5, 4, 0x8a4ad0); pc.rect(29, 53, 3, 1, 0xc09af0); pc.rect(32, 52, 1, 4, 0x5a2a90); // spice box
+    pc.rect(13, 51, 4, 5, GOLD); pc.rect(14, 50, 2, 1, 0xfff2a0); pc.px(13, 51, 0xfff2a0); pc.px(16, 54, darken(GOLD, 0.35)); // lamp
+    if (f % 2 === 0) pc.px(14, 49, LIT_FLAME); // lamp flame flickers
+    pc.disc(37, 53, 3, 0x3a6a8a); pc.px(36, 51, 0x8ac0e0); pc.px(39, 55, 0x24445a); // vase
+    pc.rect(41, 52, 5, 4, 0x8a4ad0); pc.rect(42, 53, 3, 1, 0xc09af0); pc.rect(45, 52, 1, 4, 0x5a2a90); // spice box
 
     // body: seated robe with light on the left, shadow on the right
     pc.poly([[16, 58], [34, 58], [32, 34 - breathe], [19, 34 - breathe]], ROBE);
@@ -373,7 +374,6 @@ export function bakeMerchant(): HTMLCanvasElement {
   }
   return c;
 }
-const LIT_FLAME = 0xffd060;
 
 export const FLAG_W = 30, FLAG_H = 76, FLAG_FRAMES = 6;
 
