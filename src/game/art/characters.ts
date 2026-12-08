@@ -66,7 +66,7 @@ function runAnim(opts: { amp: number; lean: number; wpn: number; armF?: [number,
 const hurtAnim = (wpn: number): AnimDef => ({
   fps: 10,
   frames: [
-    pose({ lean: -0.45, head: -0.35, legF: [0.4, 0.1], legB: [-0.5, -0.8], armF: [1.4, 2.0], armB: [-0.8, -0.4], wpn: wpn - 1, cape: 0.8 }),
+    pose({ lean: -0.45, head: -0.35, legF: [0.4, 0.1], legB: [-0.5, -0.8], armF: [1.4, 2.0], armB: [-0.8, -0.4], wpn: wpn - 1, cape: 0.8, sx: 0.93, sy: 1.05 }),
     pose({ lean: -0.25, head: -0.2, legF: [0.35, -0.1], legB: [-0.4, -0.7], armF: [0.9, 1.4], armB: [-0.4, 0.2], wpn: wpn - 0.5, cape: 0.5 }),
   ],
 });
@@ -134,8 +134,8 @@ export const MALIK: CharacterDef = {
     jump: {
       fps: 10,
       frames: [
-        pose({ lean: 0.2, legF: [1.1, 0.0], legB: [-0.2, -1.3], armF: [1.6, 2.2], armB: [-0.8, -0.2], wpn: -0.8, cape: 0.9 }),
-        pose({ lean: 0.15, legF: [1.3, -0.2], legB: [0.2, -1.4], armF: [1.8, 2.3], armB: [-0.6, 0.1], wpn: -0.9, cape: 1 }),
+        pose({ lean: 0.2, legF: [1.1, 0.0], legB: [-0.2, -1.3], armF: [1.6, 2.2], armB: [-0.8, -0.2], wpn: -0.8, cape: 0.9, sx: 0.92, sy: 1.1 }),
+        pose({ lean: 0.15, legF: [1.3, -0.2], legB: [0.2, -1.4], armF: [1.8, 2.3], armB: [-0.6, 0.1], wpn: -0.9, cape: 1, sx: 0.95, sy: 1.06 }),
       ],
       repeat: -1,
     },
@@ -143,15 +143,15 @@ export const MALIK: CharacterDef = {
       fps: 8,
       repeat: -1,
       frames: [
-        pose({ lean: 0.05, legF: [0.4, 0.1], legB: [-0.3, -0.6], armF: [2.0, 2.6], armB: [2.4, 2.8], wpn: -1.2, cape: 0.1 }),
+        pose({ lean: 0.05, legF: [0.4, 0.1], legB: [-0.3, -0.6], armF: [2.0, 2.6], armB: [2.4, 2.8], wpn: -1.2, cape: 0.1, sx: 0.96, sy: 1.05 }),
         pose({ lean: 0.05, legF: [0.45, 0.15], legB: [-0.35, -0.65], armF: [2.1, 2.7], armB: [2.5, 2.9], wpn: -1.3, cape: 0.0 }),
       ],
     },
     land: {
       fps: 16,
       frames: [
-        pose({ lean: 0.45, legF: [1.0, -0.6], legB: [-0.7, -1.6], armF: [0.9, 1.3], armB: [0.8, 1.2], wpn: 1.0, cape: 0.0 }),
-        pose({ lean: 0.25, legF: [0.7, -0.3], legB: [-0.5, -1.0], armF: [0.7, 1.2], armB: [0.5, 1.0], wpn: 0.7 }),
+        pose({ lean: 0.45, legF: [1.0, -0.6], legB: [-0.7, -1.6], armF: [0.9, 1.3], armB: [0.8, 1.2], wpn: 1.0, cape: 0.0, sx: 1.1, sy: 0.88 }),
+        pose({ lean: 0.25, legF: [0.7, -0.3], legB: [-0.5, -1.0], armF: [0.7, 1.2], armB: [0.5, 1.0], wpn: 0.7, sx: 1.05, sy: 0.96 }),
       ],
     },
     atk1: {
@@ -159,7 +159,7 @@ export const MALIK: CharacterDef = {
       frames: attack([
         { lean: -0.05, armF: [2.6, 3.0], wpn: -2.3, armB: [-0.4, 0] },
         { lean: 0.2, armF: [1.9, 2.0], wpn: -0.7, legF: [0.7, -0.1] },
-        { lean: 0.38, armF: [1.0, 1.25], wpn: 0.85, legF: [0.85, 0.0], legB: [-0.6, -0.7] },
+        { lean: 0.38, armF: [1.0, 1.25], wpn: 0.85, legF: [0.85, 0.0], legB: [-0.6, -0.7], sx: 1.07, sy: 0.97 },
         { lean: 0.3, armF: [0.8, 1.15], wpn: 0.7, legF: [0.8, 0.0], legB: [-0.55, -0.7] },
         { lean: 0.18, armF: [0.6, 1.2], wpn: 0.5 },
       ]),
@@ -179,7 +179,7 @@ export const MALIK: CharacterDef = {
       frames: attack([
         { lean: -0.15, armF: [-0.3, 0.2], wpn: 3.0, legF: [0.3, -0.2] },
         { lean: 0.3, armF: [1.2, 1.4], wpn: 0.5, legF: [0.8, 0.1], legB: [-0.7, -0.6] },
-        { lean: 0.5, armF: [1.58, 1.6], wpn: 0.02, legF: [1.0, 0.3], legB: [-0.9, -0.6], dx: 4 },
+        { lean: 0.5, armF: [1.58, 1.6], wpn: 0.02, legF: [1.0, 0.3], legB: [-0.9, -0.6], dx: 4, sx: 1.08, sy: 0.96 },
         { lean: 0.45, armF: [1.5, 1.55], wpn: 0.05, legF: [1.0, 0.3], legB: [-0.9, -0.6], dx: 4 },
         { lean: 0.2, armF: [0.8, 1.2], wpn: 0.5, dx: 2 },
       ]),
