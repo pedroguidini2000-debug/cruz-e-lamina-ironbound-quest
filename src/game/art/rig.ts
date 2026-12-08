@@ -17,6 +17,9 @@ export interface Pose {
   bow?: number;
   glow?: boolean;
   bell?: boolean;
+  /** Squash & stretch around the feet (1 = none). Skul-style juice for jumps, landings and lunges. */
+  sx?: number;
+  sy?: number;
 }
 
 export const basePose = (): Pose => ({
@@ -78,8 +81,9 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   const hip: [number, number] = [cx + p.dx * s, ground - hipH - p.air * s];
   const pivot: [number, number] = [cx, ground];
   const cr = Math.cos(p.rot), sr = Math.sin(p.rot);
+  const sqx = p.sx ?? 1, sqy = p.sy ?? 1;
   const T = (q: [number, number]): [number, number] => {
-    const x = q[0] - pivot[0], y = q[1] - pivot[1];
+    const x = (q[0] - pivot[0]) * sqx, y = (q[1] - pivot[1]) * sqy;
     return [pivot[0] + x * cr - y * sr, pivot[1] + x * sr + y * cr];
   };
   const add = (a: [number, number], b: [number, number]): [number, number] => [a[0] + b[0], a[1] + b[1]];
@@ -349,6 +353,14 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
       at[1] + direction[1] * distance * s + normal[1] * offset * s,
     ];
     const blade = p.glow ? 0xfff2b0 : 0xd6dbe0;
+    if (p.glow) {
+      // Emissive aura (Dead Cells-style): a warm halo drawn behind the weapon so it reads as light, not just paint.
+      const reach = look.weapon === "greatsword" ? 24 : look.weapon === "hammer" ? 20 : look.weapon === "staff" ? 17 : 15;
+      const w = Math.max(3, Math.round(3.2 * s));
+      const from = look.weapon === "staff" ? 12 : 1; // staff: glow gathers around the orb, not the whole shaft
+      line(point(from), point(reach), w + 2, 0xc8741c);
+      line(point(from), point(reach), w, 0xffb040);
+    }
     switch (look.weapon) {
       case "hammer": {
         line(point(-6), point(19), Math.max(2, 1.7 * s), LEATHER);
@@ -431,11 +443,55 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   }
 }
 
+/** Tinted dark outline: each outline pixel inherits a hint of the colour it borders (keeps contrast, adds cohesion). */
+const TINTED_OUTLINE = true;
+
+function mixc(a: number, b: number, t: number) {
+  const r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+  const g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+  const bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+  return (r << 16) | (g << 8) | bl;
+}
+
+/**
+ * Cel-shading pass with one fixed light (upper-left): edges facing the light get a highlight, edges facing away
+ * get a shadow, the middle keeps its base colour -> a clean 3-tone read even on 3px limbs.
+ */
+function lightPass(pc: PixelCanvas) {
+  const W = pc.w, H = pc.h;
+  const src = pc.data.slice();
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : src[y * W + x]!);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const v = at(x, y);
+      if (!v) continue;
+      const c = v & 0xffffff;
+      if (c === OUT || c === 0xffffff) continue; // keep eyes/slits and hot highlights untouched
+      const shadowSide = !at(x + 1, y) || !at(x, y + 1);
+      const lightSide = !at(x - 1, y) || !at(x, y - 1);
+      if (shadowSide) pc.data[y * W + x] = darken(c, 0.2) | 0x1000000;
+      else if (lightSide) pc.data[y * W + x] = lighten(c, 0.17) | 0x1000000;
+    }
+}
+
+function outlinePass(pc: PixelCanvas) {
+  if (!TINTED_OUTLINE) { pc.outline(OUT); return; }
+  const W = pc.w, H = pc.h;
+  const src = pc.data.slice();
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : src[y * W + x]!);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (at(x, y)) continue;
+      const n = at(x, y + 1) || at(x + 1, y) || at(x - 1, y) || at(x, y - 1);
+      if (n) pc.px(x, y, mixc(n & 0xffffff, OUT, 0.78));
+    }
+}
+
 /** Render one framed pose with an outline and pixel shading. */
 export function renderFrame(look: Look, p: Pose, size: number, s: number): PixelCanvas {
   const pc = new PixelCanvas(size, size);
   drawHuman(pc, look, p, s, Math.floor(size / 2), size - Math.ceil(3 * s));
-  pc.shade(OUT);
-  pc.outline(OUT);
+  lightPass(pc);
+  outlinePass(pc);
   return pc;
 }
