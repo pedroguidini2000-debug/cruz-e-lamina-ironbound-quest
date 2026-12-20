@@ -20,6 +20,8 @@ export interface Pose {
   /** Squash & stretch around the feet (1 = none). Skul-style juice for jumps, landings and lunges. */
   sx?: number;
   sy?: number;
+  /** Motion smear: signed sweep (radians) the weapon just travelled to reach `wpn`. Drawn as a pale crescent behind the blade. */
+  trail?: number;
 }
 
 export const basePose = (): Pose => ({
@@ -73,7 +75,7 @@ const STEEL_LIGHT = 0xd5d9dc;
 const STEEL_DARK = 0x343941;
 
 /** Render the shared articulated character and add hand-authored heraldry for named bosses. */
-export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: number, ground: number) {
+export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: number, ground: number): () => void {
   const L = { thigh: 8 * s, shin: 8 * s, torso: 12 * s, up: 6.5 * s, fore: 6 * s };
   const v = (a: number, len: number): [number, number] => [Math.sin(a) * len, Math.cos(a) * len];
   const legY = (l: [number, number]) => Math.cos(l[0]) * L.thigh + Math.cos(l[1]) * L.shin;
@@ -280,6 +282,33 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   line(armF[0], armF[1], limbT, armCol);
   line(armF[1], armF[2], limbT, look.plate ? look.metal : darken(look.tunic, 0.1));
   disc(hand, 1.4 * s, look.plate ? darken(look.metal, 0.2) : look.skin);
+
+  // Motion smear: a pale crescent that trails the blade through the swing. It is painted after shading and outline,
+  // only on empty pixels, so it never covers the fighter and never gets a dark contour.
+  const swingReach = look.weapon === "scimitar" || look.weapon === "royal" ? 15 : look.weapon === "sword" ? 13
+    : look.weapon === "greatsword" ? (grandmaster ? 22 : 18) : look.weapon === "mace" ? 12 : look.weapon === "hammer" ? 22 : 0;
+  return () => {
+    const trail = p.trail ?? 0;
+    if (!swingReach || Math.abs(trail) < 0.05 || p.bell) return;
+    const c = T(hand);
+    const r1 = (swingReach + 1) * weaponScale * (weaponScale > 2 ? 0.68 : 0.9), r0 = 3 * weaponScale;
+    const steps = Math.max(4, Math.ceil(Math.abs(trail) * 10));
+    const fx = new PixelCanvas(pc.w, pc.h);
+    const body = p.glow ? 0xffe9a0 : 0xe4ebf3;
+    const pt = (a: number, r: number): [number, number] => [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r];
+    for (let i = 0; i < steps; i++) {
+      const u0 = i / steps, u1 = (i + 1) / steps;
+      const a0 = p.wpn - trail * (1 - u0), a1 = p.wpn - trail * (1 - u1);
+      const in0 = r1 - (r1 - r0) * Math.pow(u0, 1.2), in1 = r1 - (r1 - r0) * Math.pow(u1, 1.2);
+      fx.poly([pt(a0, r1), pt(a1, r1), pt(a1, in1), pt(a0, in0)], body);
+      const e0 = pt(a0, r1), e1 = pt(a1, r1);
+      fx.line(e0[0], e0[1], e1[0], e1[1], 1, 0xffffff);
+    }
+    for (let i = 0; i < fx.data.length; i++) {
+      if (Math.floor(i / pc.w) > ground) continue; // never smear below the floor line
+      if (fx.data[i] && !pc.data[i]) pc.data[i] = fx.data[i]!;
+    }
+  };
 
   function drawFoot(at: [number, number], color: number) {
     line(add(at, [-s, -0.5 * s]), add(at, [2.5 * s, -0.5 * s]), Math.max(2, Math.round(2 * s)), color);
@@ -550,8 +579,9 @@ function outlinePass(pc: PixelCanvas) {
 /** Render one framed pose with an outline and pixel shading. */
 export function renderFrame(look: Look, p: Pose, size: number, s: number): PixelCanvas {
   const pc = new PixelCanvas(size, size);
-  drawHuman(pc, look, p, s, Math.floor(size / 2), size - Math.ceil(3 * s));
+  const fx = drawHuman(pc, look, p, s, Math.floor(size / 2), size - Math.ceil(3 * s));
   lightPass(pc);
   outlinePass(pc);
+  fx();
   return pc;
 }
