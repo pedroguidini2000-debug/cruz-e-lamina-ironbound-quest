@@ -114,6 +114,8 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   const armCol = look.plate ? look.metal : look.tunic;
   const carrasco = look.weapon === "hammer" && look.bulk >= 5;
   const grandmaster = look.head === "crown" && look.weapon === "greatsword";
+  // Soldiers, templars, heavies, knights and paladins wear fully closed medieval helms (the bosses keep their own masks).
+  const closedHelmed = look.head === "helm" || (look.head === "greathelm" && !carrasco);
 
   // Boss silhouettes get distinct shapes before the shared limbs and torso are drawn.
   if (look.cape !== undefined) {
@@ -259,7 +261,7 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   }
   drawFoot(legF[2], look.boots);
 
-  disc(add(shoulder, [0, -1.5 * s]), 1.4 * s, look.skin);
+  disc(add(shoulder, [0, -1.5 * s]), 1.4 * s, closedHelmed ? darken(look.headColor, 0.28) : look.skin);
   drawHead(head, 3.6 * s);
   if (look.shield !== undefined) {
     const sp = p.shieldUp ? add(shoulder, [5 * s, 3 * s]) : add(armB[2], [s, 0]);
@@ -272,6 +274,8 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
     disc(add(sp, [0, -sh * 0.15]), Math.max(0.7, s), GOLD);
   }
   const hand = armF[2];
+  // Regular enemies grow their weapons only a little with the body scale (bosses keep theirs oversized on purpose).
+  const weaponScale = carrasco || grandmaster ? s : 1 + (s - 1) * 0.35;
   drawWeapon(hand);
   line(armF[0], armF[1], limbT, armCol);
   line(armF[1], armF[2], limbT, look.plate ? look.metal : darken(look.tunic, 0.1));
@@ -319,6 +323,10 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
       }
       return;
     }
+    if (closedHelmed) {
+      closedHelm(at, look.head === "greathelm");
+      return;
+    }
     disc(at, r, look.skin);
     const helm = look.head === "greathelm" || look.head === "crown";
     if (helm) {
@@ -339,7 +347,53 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
     pc.px(...T(face(r / s * 0.45)), OUT);
   }
 
-  function drawWeapon(at: [number, number]) {
+  /** Fully enclosed medieval helm: no skin shows, only a narrow eye slit and breathing holes. */
+  function closedHelm(at: [number, number], great: boolean) {
+    const k = 0.9; // helm proportion relative to the old bare head
+    const f = (dx: number, dy = 0): [number, number] => add(at, [dx * s * k, (dy * k + 0.3) * s]);
+    const w1 = Math.max(1, s), w2 = Math.max(1, 1.4 * s);
+    const base = look.headColor;
+    const hi = lighten(base, 0.36), lo = darken(base, 0.3), deep = darken(base, 0.52);
+    const templar = look.weapon === "sword" && !look.shield && !!look.plate;
+    const noble = look.weapon === "sword" && look.shield !== undefined && !!look.plate;
+    const order = look.weapon === "greatsword";
+    const brute = look.weapon === "mace";
+    const mark = order ? look.accent : noble ? GOLD : CRIMSON;
+    if (great) {
+      // Flat-topped great helm (the classic crusader bucket).
+      if (order) poly([f(-3.9, -4.9), f(-0.6, -8.6), f(1.2, -8.2), f(3.2, -4.9)], deep);
+      poly([f(-4.5, -4.0), f(-3.5, -5.2), f(3.6, -5.2), f(4.7, -4.0), f(5.1, 4.7), f(-4.7, 4.7)], base);
+      line(f(-3.3, -4.7), f(3.8, -4.7), w1, hi);
+      line(f(-4.4, -3.3), f(4.6, -3.3), w1, lo);
+      line(f(-4.3, -2.5), f(-4.5, 4.3), w2, lo);
+      line(f(0.4, -1.1), f(4.2, -1.1), Math.max(1, 1.3 * s), OUT);
+      line(f(2.4, -3.9), f(2.5, 4.4), Math.max(1, (brute ? 2.0 : 1.5) * s), templar || order || noble ? mark : lo);
+      line(f(1.8, -3.9), f(1.9, 4.4), w1, hi);
+      for (let i = 0; i < 2; i++) disc(f(3.5, 0.8 + i * 1.6), Math.max(0.5, 0.45 * s), OUT);
+      for (let i = 0; i < 2; i++) disc(f(-0.2, 1.2 + i * 1.6), Math.max(0.5, 0.4 * s), deep);
+      line(f(-4.7, 4.1), f(5.1, 4.1), w2, deep);
+      for (const x of [-3.5, -1.0, 1.5, 4.0]) disc(f(x, 4.1), Math.max(0.5, 0.5 * s), BRASS);
+      if (brute) line(f(0.2, -5.2), f(0.2, -6.8), w2, deep);
+      if (noble) {
+        const sway = 2.5 + p.cape * 3;
+        for (let n = 0; n < 3; n++) {
+          line(f(-0.6 + n * 0.9, -5.0), f(-4.2 - sway - n * 0.5, -6.6 + n * 1.3 + p.cape * 1.2), Math.max(1, (1.5 - n * 0.3) * s), n === 1 ? lighten(look.accent, 0.3) : look.accent);
+        }
+      }
+    } else {
+      // Armet with a pointed, perforated visor and a mail aventail.
+      poly([f(-4.2, -3.0), f(-2.7, -4.7), f(1.6, -5.1), f(3.9, -3.6), f(4.5, -0.8), f(5.8, 1.7), f(4.6, 3.5), f(2.8, 4.5), f(-4.3, 4.6)], base);
+      line(f(-2.8, -4.3), f(1.6, -4.7), w1, hi);
+      line(f(-4.2, -1.8), f(-4.4, 4.2), w2, lo);
+      line(f(1.0, -1.0), f(4.3, -1.0), Math.max(1, 1.2 * s), OUT);
+      for (let i = 0; i < 2; i++) disc(f(3.9, 0.9 + i * 1.6), Math.max(0.5, 0.45 * s), OUT);
+      poly([f(-4.5, 3.2), f(4.2, 3.2), f(4.9, 5.7), f(-4.8, 5.7)], darken(base, 0.18));
+      for (let i = 0; i < 5; i++) disc(f(-3.6 + i * 1.9, 4.3 + (i % 2) * 0.9), Math.max(0.4, 0.4 * s), lighten(base, 0.25));
+      disc(f(0.2, -5.0), Math.max(0.6, 0.7 * s), BRASS);
+    }
+  }
+
+  function drawWeapon(at: [number, number], s = weaponScale) {
     if (p.bell) {
       line(add(at, [0, -2 * s]), add(at, [0, 2 * s]), 2 * s, 0x6a4826);
       poly([add(at, [-2 * s, s]), add(at, [2 * s, s]), add(at, [4 * s, 7 * s]), add(at, [-4 * s, 7 * s])], 0xc89a3a);
@@ -378,11 +432,17 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
       case "greatsword":
       case "royal":
       case "sword": {
-        const length = look.weapon === "greatsword" ? 22 : look.weapon === "royal" ? 15 : 13;
-        const guard = look.weapon === "greatsword" ? 4 : 2.5;
+        const length = look.weapon === "greatsword" ? (grandmaster ? 22 : 18) : look.weapon === "royal" ? 15 : 13;
+        const guard = look.weapon === "greatsword" ? (grandmaster ? 4 : 3.4) : 2.5;
         line(point(-3), point(1.5), Math.max(1, 1.6 * s), 0x3a2418);
         line(point(1.5, -guard), point(1.5, guard), Math.max(1, 1.8 * s), look.weapon === "royal" || grandmaster ? GOLD : 0x8a8f96);
-        poly([point(2, -guard * 0.45), point(length, -guard * 0.8), point(length + 2, 0), point(length, guard * 0.8), point(2, guard * 0.45)], darken(blade, 0.18));
+        if (grandmaster) {
+          poly([point(2, -guard * 0.45), point(length, -guard * 0.8), point(length + 2, 0), point(length, guard * 0.8), point(2, guard * 0.45)], darken(blade, 0.18));
+        } else {
+          // Properly tapered blade: broad at the guard, narrowing to a point.
+          const bw0 = look.weapon === "greatsword" ? 1.5 : 1.15;
+          poly([point(2, -bw0), point(length - 4, -bw0 * 0.8), point(length + 2.5, 0), point(length - 4, bw0 * 0.8), point(2, bw0)], darken(blade, 0.18));
+        }
         line(point(3, -guard * 0.12), point(length - 1, -0.15), Math.max(1, 1.4 * s), 0xffffff);
         line(point(3, guard * 0.3), point(length - 1, 0.35), Math.max(1, s), lighten(blade, 0.08));
         if (look.weapon === "royal" || grandmaster) disc(point(-2), 1.1 * s, 0xc22a3a);
