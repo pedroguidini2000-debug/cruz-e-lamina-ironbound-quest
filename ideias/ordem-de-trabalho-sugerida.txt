@@ -1,0 +1,75 @@
+ORDEM DE TRABALHO SUGERIDA - "DE POUQUINHO EM POUQUINHO"
+=========================================================
+Cada bloco abaixo cabe numa conversa curta. Podemos fazer um por vez e marcar [x] quando terminar.
+A lista completa e explicada está em: ideias/o-que-falta-para-ficar-profissional.txt
+
+
+BLOCO 1 - GANHOS RÁPIDOS (alto efeito, pouco risco)
+  [ ] Corrigir nomes e textos (Damar x Al-Qadir) e padronizar o idioma da tela inicial.
+  [ ] Coyote time + buffer de pulo e de ataque (sensação de controle muito melhor).
+  [ ] Tutorial curtinho no começo da fase 1 (dicas na tela).
+  [ ] Dicas na tela de carregamento e na pausa.
+  [ ] Variação de cores dos soldados para não parecerem clones.
+
+BLOCO 2 - CLIMA VISUAL
+  [ ] Partículas: poeira nos passos/aterrissagem, faíscas no metal, brasas no ar.
+  [ ] Luz de tochas e fogo iluminando o cenário.
+  [ ] Névoa/fumaça em camadas por fase.
+  [ ] Ajustar o tremor de tela e o hitstop (com opção de reduzir).
+
+BLOCO 3 - COMBATE MAIS INTELIGENTE
+  [ ] IA em grupo (só 1 ou 2 atacam por vez, os outros rodeiam).
+  [ ] Avisos mais claros de golpe forte e de janela de parry.
+  [ ] Cancelar recuperação do ataque com esquiva.
+
+BLOCO 4 - ORGANIZAÇÃO DO CÓDIGO (invisível para o jogador, mas segura o futuro)
+  [ ] Dividir o engine.ts em módulos.
+  [ ] Colocar o quadro de acerto de cada golpe junto da animação.
+  [ ] Testes de combate e de save.
+  [ ] Versão do save + exportar/importar progresso.
+  [ ] CI no GitHub (lint, testes e build automáticos).
+
+BLOCO 5 - ÁUDIO
+  [ ] Escolher trilha sonora (compor, contratar ou licenciar) e organizar os arquivos.
+  [ ] Efeitos sonoros reais com variações (espada, passos, armadura, fogo).
+  [ ] Mixagem: música abaixa nos diálogos.
+
+BLOCO 6 - ARTE DOS CENÁRIOS (o maior salto visual)
+  [ ] Definir o estilo final dos fundos (pixel art em camadas).
+  [ ] Fazer a Fase 1 completa como "fase modelo": tileset, parallax, luz e props animados.
+  [ ] Replicar o método nas fases 2 e 3, depois nas do Ato II.
+
+BLOCO 7 - PROGRESSÃO E SISTEMAS
+  [ ] XP e níveis, árvore de habilidades, melhorias de arma no mercador.
+  [ ] Poções, energia azul e habilidades especiais.
+  [ ] Colecionáveis com história e segredos.
+
+BLOCO 8 - INTERFACE E ACESSIBILIDADE
+  [ ] Remapear teclas e suporte a gamepad.
+  [ ] Opções de acessibilidade.
+  [ ] Tela de morte, tela de resultado da fase e mapa do mundo.
+  [ ] Configuração dos botões de toque no celular e área segura do notch.
+
+BLOCO 9 - HISTÓRIA E CHEFE FINAL
+  [ ] Decidir a lista final de chefes.
+  [ ] Rei Sem Rosto: arena do trono, 3 fases, entrada cinematográfica.
+  [ ] Cutscene final e epílogo.
+
+BLOCO 10 - ATO III
+  [ ] Fases 7 a 9 (de 3 em 3), com inimigos e chefe novos.
+
+BLOCO 11 - DESEMPENHO
+  [ ] Gerar PNG dos sprites uma vez (pipeline de arte) em vez de desenhar toda vez.
+  [ ] Testar em celulares fracos e criar modo de baixa qualidade.
+
+BLOCO 12 - PUBLICAÇÃO
+  [ ] Conferir licenças e atualizar os créditos.
+  [ ] Playtest com 5 a 10 pessoas.
+  [ ] Ícone, página do jogo, trailer e capturas.
+  [ ] Publicar no itch.io; depois avaliar Steam e lojas de celular.
+
+
+COMO USAR
+- Escolha um bloco (ou um item) e me diga: "vamos fazer o Bloco 2".
+- Eu faço, mostro a prévia quando for visual, e só grava no GitHub com o seu ok.
+- Quando terminar, marcamos [x] aqui e no roadmap.md.

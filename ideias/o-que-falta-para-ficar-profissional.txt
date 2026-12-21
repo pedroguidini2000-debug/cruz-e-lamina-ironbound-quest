@@ -1,0 +1,280 @@
+ENTRE A CRUZ E A ESPADA - O QUE FALTA PARA FICAR PROFISSIONAL
+=============================================================
+Lista feita pelo Claude em 20/12/2026, lendo o código, o README, o roadmap e as artes.
+IMPORTANTE: eu li o projeto, mas NÃO joguei do começo ao fim. Itens marcados com (VERIFICAR)
+são suposições que precisam ser confirmadas jogando ou lendo o código com calma.
+
+Legenda de prioridade:
+  [A] alta   - muda muito a sensação de jogo profissional
+  [M] média  - importante, mas pode esperar
+  [B] baixa  - acabamento / futuro
+
+Marque com [x] o que for sendo feito.
+
+
+-------------------------------------------------------------
+O QUE O JOGO JÁ TEM DE BOM (para não esquecer)
+-------------------------------------------------------------
+- 6 fases em 2 atos, 2 chefes (Carrasco de Ferro e Grão-Mestre), 12 personagens.
+- Combate rico: combo de 4 golpes, pesado, aéreo, esquiva, defesa, contra-ataque, hitstop.
+- Arte dos personagens gerada por código com um esqueleto único (estilo coeso).
+- Introdução com cutscenes, diálogos, bustos, 3 slots de save, opções, créditos.
+- Controles de toque para celular, dificuldades, testes automatizados.
+- Elmos, animações e rastro de lâmina renovados (dezembro/2026).
+
+
+=============================================================
+1. CONTEÚDO E HISTÓRIA
+=============================================================
+
+[A] [ ] REI SEM ROSTO - chefe final.
+    O README prometia 3 chefes e uma batalha final em 3 fases num salão do trono.
+    Hoje o último chefe é o Grão-Mestre (fase 6). Falta o vilão final, a arena do trono
+    (colunas, vitrais quebrados, bandeiras, escadaria) e a mudança de arena na fase 3 do chefe.
+
+[A] [ ] DECIDIR O "CANON" DOS CHEFES.
+    O README cita "Cavaleiro da Cruz Sangrenta" (chefe 2) e "Rei Sem Rosto" (chefe 3).
+    O jogo tem "Grão-Mestre da Ordem". Escolher a lista final de chefes e atualizar README/roteiro.
+
+[A] [ ] FINAL DO JOGO.
+    Cutscene final, epílogo de Malik e Dulik, créditos ligados à história (VERIFICAR o que existe hoje).
+    Um jogo profissional precisa de um final que recompense quem chegou lá.
+
+[M] [ ] ATO III (fases 7 a 9) seguindo a regra "3 fases por vez".
+    Ideias de locais: Deserto/caravana, Cidade santa sitiada, Catacumbas, Navio de guerra.
+
+[M] [ ] CUTSCENES CURTAS ENTRE FASES E DEPOIS DOS CHEFES.
+    Hoje há 4 cenas na introdução. Falta narrativa durante a campanha (antes/depois de chefe,
+    transição entre atos).
+
+[M] [ ] NPCs COM DIÁLOGO NO MUNDO, MISSÕES SECUNDÁRIAS, SEGREDOS E ÁREAS ESCONDIDAS.
+    Já existe mercador. Acrescentar sobreviventes, prisioneiros para libertar, paredes falsas,
+    baús escondidos.
+
+[M] [ ] COLECIONÁVEIS COM HISTÓRIA (diários, relíquias, cartas).
+    Dão motivo para explorar e contam o contexto histórico das Cruzadas sem estereótipos.
+
+[M] [ ] REVISÃO DE TEXTO E CONSISTÊNCIA.
+    Exemplo: o README fala "Muralhas de Damar"; a fase 1 usa "Al-Qadir". Padronizar nomes,
+    cidades, datas e ortografia. Revisar o texto de todas as cutscenes.
+
+[M] [ ] IDIOMAS.
+    A tela inicial mistura inglês (NEW GAME / CONTINUE / SETTINGS / CREDITS) com português.
+    Escolher o idioma principal e criar tradução pt-BR / inglês (arquivo de textos separado).
+
+[B] [ ] NEW GAME+ e finais alternativos (depende de escolhas ou de segredos).
+
+
+=============================================================
+2. GAMEPLAY E COMBATE
+=============================================================
+
+[A] [ ] TUTORIAL JOGÁVEL.
+    Ensinar mover, pular, atacar, esquivar, defender e dar contra-ataque no começo da fase 1,
+    com dicas na tela (sem texto longo). Jogador novo não deve ficar perdido.
+
+[A] [ ] CONTROLES MAIS "GOSTOSOS" (game feel).
+    - Coyote time (pular logo depois de sair da borda).
+    - Jump buffer e input buffer (guardar o botão apertado um pouco antes).
+    - Cancelar a recuperação de um ataque com esquiva (como em Dead Cells).
+    - Pequena "atração" para o inimigo mais próximo ao atacar.
+
+[A] [ ] IA DOS INIMIGOS EM GRUPO.
+    Hoje as ondas liberam vários inimigos de uma vez. Fazer só 1 ou 2 atacarem ao mesmo tempo,
+    os outros rodeiam, flanqueiam e esperam a vez. Fica muito mais justo e mais bonito.
+
+[A] [ ] DEIXAR O JOGADOR ENTENDER OS ATAQUES.
+    Aviso visual de golpe forte (brilho, som), aviso diferente para o que se pode bloquear e
+    o que se deve esquivar, janela de parry com flash claro.
+
+[M] [ ] PROGRESSÃO DE VERDADE (o README pedia).
+    Experiência e níveis, árvore de habilidades, melhoria de armas no mercador, poções de cura,
+    energia azul com habilidades especiais. (VERIFICAR o que já existe no mercador e no save.)
+
+[M] [ ] MAIS ARMAS E HABILIDADES.
+    Arma secundária (adaga, arco curto, bomba/óleo de fogo), habilidades ativas com energia,
+    escudos diferentes. Dá escolha ao jogador e rejogabilidade.
+
+[M] [ ] MAIS TIPOS DE INIMIGO.
+    Cavaleiro montado (o README pedia), mini-chefes no meio das fases, inimigos que usam
+    armadilhas/escudos grandes, elites com modificadores (ex.: explosivo, veloz).
+
+[M] [ ] FASES COM MAIS VERTICALIDADE E EXPLORAÇÃO (estilo Castlevania).
+    Hoje as fases parecem lineares por ondas ao longo do eixo X (VERIFICAR). Acrescentar salas,
+    portas, atalhos, caminhos secretos, mapa e portões que abrem depois de um chefe.
+
+[M] [ ] CHECKPOINTS E MORTE.
+    Checkpoint antes de cada chefe, recomeço rápido (menos de 3 segundos), uma penalidade leve
+    e clara ao morrer.
+
+[M] [ ] CHEFES COM ENTRADA CINEMATOGRÁFICA.
+    Nome do chefe na tela, câmera enquadrando, música própria, fases com sinal claro de
+    mudança (o README pedia).
+
+[B] [ ] ARENA/MODO DESAFIO (ondas infinitas) para rejogar sem fim.
+
+
+=============================================================
+3. ARTE
+=============================================================
+
+[A] [ ] UNIFICAR O ESTILO VISUAL.
+    Os personagens são pixel art detalhada, mas os fundos das fases (bg-*.jpg) e as cenas
+    (story/cinema/environment) são imagens .jpg/.webp com outro estilo. Isso quebra a unidade.
+    Caminho profissional: fundos em pixel art de verdade, em 3 a 5 camadas de parallax, e
+    tilesets modulares (chão, plataforma, muralha, torre, arco, telhado, janela).
+    O README já pedia isso: "cenário com tilesets e elementos de pixel art".
+
+[A] [ ] ILUMINAÇÃO E ATMOSFERA.
+    Luz de tochas e fogo que ilumina de verdade, névoa/fumaça em camadas, brasas voando,
+    vinheta leve, cor diferente por fase. É o que mais aproxima do visual de Blasphemous/Dead Cells.
+
+[A] [ ] EFEITOS (VFX) DE IMPACTO.
+    Faíscas no metal, poeira nos passos e na aterrissagem, ondas de choque nos chefes,
+    sangue moderado, partículas ao morrer, tremor de tela ajustável.
+    (O rastro de lâmina já foi criado: dá para ampliar.)
+
+[M] [ ] EVITAR "CLONES".
+    Variar paleta e detalhes dos soldados (cores de tabardo, escudos, elmos) para uma onda de
+    5 inimigos não parecer 5 cópias.
+
+[M] [ ] ARTE FINAL DE HUD, ÍCONES E MENUS EM PIXEL ART.
+    Retrato do Malik em pixel art (hoje há malik-portrait.jpg), ícones de itens, molduras
+    medievais, botões de toque com design próprio.
+
+[M] [ ] PIPELINE DE ARTE.
+    Hoje os sprites são desenhados por código toda vez que o jogo abre. Alternativa profissional:
+    gerar uma vez os PNG (spritesheets) e guardar no projeto. Carrega mais rápido e permite que
+    um artista edite quadros à mão. Eu consigo gerar esses PNG a partir do código atual.
+
+[M] [ ] ANIMAÇÕES QUE AINDA PODEM SUBIR DE NÍVEL.
+    Execuções/finalizadores, subir/descer escada mais detalhado, animações de interação
+    (abrir baú, falar com NPC), idle com pequenas variações (olhar em volta), cabelo/barba
+    do Malik balançando.
+
+[B] [ ] Limpeza: o tipo de cabeça "angel" do rig ficou sem uso depois da redesenhada do anjo.
+[B] [ ] Corpo caído (morte) fica meio enterrado na borda de baixo do quadro; dá para subir 2 px.
+
+
+=============================================================
+4. ÁUDIO
+=============================================================
+
+[A] [ ] TRILHA SONORA REAL.
+    Não vi arquivos de música em src/assets (só imagens). O áudio parece gerado por código
+    (audio.ts e cinematic-score.ts são pequenos) (VERIFICAR). Para parecer profissional:
+    músicas de verdade para menu, cada fase, cada chefe e cutscenes, com loops sem emenda.
+    Opções: compor/contratar, ou usar bibliotecas com licença clara (CC0 / compra).
+
+[A] [ ] EFEITOS SONOROS REAIS E VARIADOS.
+    Espada contra metal, contra carne, contra escudo, passos por tipo de chão, armadura,
+    fogo, portão, sino, flechas, grunhidos de dor. Várias variações do mesmo som para não repetir.
+
+[M] [ ] MIXAGEM.
+    Abaixar a música nos diálogos, som "abafado" quando o jogador toma dano, volume por
+    categoria (já há sliders de música e efeitos).
+
+[B] [ ] Vozes ou murmúrios nos diálogos (os bips atuais já ajudam).
+
+
+=============================================================
+5. INTERFACE E EXPERIÊNCIA DO JOGADOR
+=============================================================
+
+[A] [ ] REMAPEAR TECLAS E SUPORTE A GAMEPAD (controle de Xbox/PlayStation).
+
+[A] [ ] ACESSIBILIDADE.
+    Opção de reduzir tremor de tela e flashes, tamanho do texto, modo para daltônicos,
+    legendas, dificuldade assistida (mais vida, janela de parry maior).
+
+[A] [ ] CELULAR.
+    Layout dos botões de toque configurável (tamanho, posição, transparência), respeitar
+    a área segura do notch, tela cheia, vibração leve nos golpes, instalar como app (PWA).
+    Testar em celulares fracos e telas pequenas.
+
+[M] [ ] TELAS QUE FALTAM OU PODEM MELHORAR.
+    Tela de morte com dica, tela de resultado da fase (tempo, mortes, segredos, nota),
+    mapa do mundo para escolher fase (já existe world-map.jpg), galeria de conquistas.
+
+[M] [ ] CONQUISTAS E ESTATÍSTICAS (ex.: "derrote o Carrasco sem tomar dano").
+
+[M] [ ] DICAS NA TELA DE CARREGAMENTO e na pausa (controles, truques).
+
+[B] [ ] Modo foto / replay do último chefe.
+
+
+=============================================================
+6. TÉCNICA E ORGANIZAÇÃO DO CÓDIGO
+=============================================================
+
+[A] [ ] DIVIDIR O engine.ts (cerca de 64 KB em um arquivo só).
+    Separar em módulos: jogador, inimigos, chefes, câmera, HUD, efeitos, entrada (teclado/toque/
+    gamepad), ondas/fases. O README pediu código modular; hoje só a arte está organizada.
+
+[A] [ ] TORNAR OS GOLPES "DATA-DRIVEN".
+    Os quadros em que cada golpe acerta estão espalhados no engine (PLAYER_ATK etc.).
+    Colocar isso junto da definição da animação ("o golpe acerta no quadro 2") para que mudar
+    uma animação não desincronize o dano. Foi o maior cuidado que tive na renovação.
+
+[A] [ ] TESTES DO COMBATE.
+    Já existe pasta de testes. Acrescentar testes que garantem: cada ataque tem quadro de acerto
+    válido, número de quadros certo, save antigo ainda abre, etc.
+
+[A] [ ] VERSÃO DO SAVE E MIGRAÇÃO.
+    Guardar um número de versão no save e converter saves antigos quando o formato mudar.
+    Exportar/importar save como arquivo. Evita perder o progresso do jogador.
+
+[M] [ ] AUTOMAÇÃO NO GITHUB (CI).
+    Rodar lint + testes + build a cada commit, para não publicar nada quebrado.
+
+[M] [ ] DESEMPENHO.
+    - Os sprites são gerados toda vez que o jogo abre; os chefes ficaram com atlas grandes
+      (até 2880 x 2160). Em celular fraco isso pode demorar ou faltar memória.
+      Solução: gerar PNG uma vez (ver Pipeline de Arte) ou guardar em cache.
+    - Reaproveitar partículas (object pooling), passo de tempo fixo, medir FPS.
+    - Carregar só os personagens da fase atual.
+    - Modo "baixa qualidade" automático em aparelho lento.
+
+[M] [ ] REGISTRO DE ERROS (crash report) e estatística de onde os jogadores morrem.
+    Opcional e respeitando privacidade.
+
+[B] [ ] Documentação do projeto para quem entrar na equipe (como rodar, como criar fase,
+    como criar inimigo, como criar animação).
+
+
+=============================================================
+7. PRODUTO E PUBLICAÇÃO
+=============================================================
+
+[A] [ ] LICENÇAS E CRÉDITOS DOS ASSETS.
+    Conferir a origem e a licença dos fundos .jpg, cutscenes e fontes antes de publicar ou
+    vender. Se alguma imagem foi gerada por IA, checar as regras da plataforma onde vai publicar.
+    Atualizar a tela de créditos com tudo.
+
+[A] [ ] PLAYTEST COM PESSOAS DE FORA.
+    Pedir para 5 a 10 pessoas jogarem sem ajuda e anotar onde ficam perdidas ou desistem.
+    É a melhor forma de achar problemas que a gente não enxerga.
+
+[M] [ ] IDENTIDADE DE PUBLICAÇÃO.
+    Ícone do app, favicon, imagem de compartilhamento (Open Graph), página do jogo, trailer
+    curto (30 a 60 segundos), capturas de tela bonitas, descrição.
+
+[M] [ ] ONDE PUBLICAR.
+    itch.io (mais fácil e gratuito para começar), domínio próprio, depois Steam (empacotar com
+    Tauri/Electron) e lojas de celular (Capacitor). Versionar e manter um changelog.
+
+[M] [ ] CANAL DE FEEDBACK dentro do jogo (botão "reportar problema" / formulário).
+
+[B] [ ] Placar de tempo/speedrun, modo desafio diário, modo história com dificuldade fixa.
+
+
+=============================================================
+BUGS E DÍVIDAS CONHECIDAS (até agora)
+=============================================================
+- Atlas dos chefes ficou grande (até 2880 x 2160): testar em celular antigo; se travar,
+  reduzir o tamanho do quadro dos chefes ou gerar PNG otimizado.
+- O alcance real dos golpes é definido no engine.ts e é independente do desenho: depois de
+  encurtar as espadas dos inimigos, vale conferir se o alcance "parece justo".
+- Corpo caído na morte encosta/corta na borda de baixo do quadro (detalhe visual pequeno).
+- Tipo de cabeça "angel" no rig sem uso.
+- (VERIFICAR) nomes diferentes para a mesma cidade (Damar x Al-Qadir).
