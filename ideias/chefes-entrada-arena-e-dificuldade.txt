@@ -1,0 +1,52 @@
+CHEFES: ENTRADA, ARENA E DIFICULDADE
+====================================
+Anotado a pedido do Pedro (ideia dele, falada em \u00e1udio). Ainda N\u00c3O implementado.
+
+
+O QUE O PEDRO PERCEBEU
+----------------------
+1. O chefe n\u00e3o tem "cara de chefe" na chegada.
+   Exemplo: na fase 3 (O Vale dos Mortos), depois do cen\u00e1rio, o jogador simplesmente chega
+   numa parte com umas plataformas para escalar e o chefe est\u00e1 l\u00e1. N\u00e3o existe o momento
+   de "agora vem o chefe".
+2. O chefe (Carrasco de Ferro) est\u00e1 bom visualmente, mas \u00e9 MUITO F\u00c1CIL de derrotar.
+   Falta sensa\u00e7\u00e3o de desafio e de import\u00e2ncia.
+
+
+IDEIAS PARA RESOLVER (a escolher, aos poucos)
+---------------------------------------------
+A) CHEGADA / ENTRADA DO CHEFE
+   [ ] Um port\u00e3o, n\u00e9voa ou corredor que marque que ali \u00e9 a arena do chefe.
+   [ ] Ao cruzar a linha da arena, travar a c\u00e2mera e fechar as sa\u00eddas (sem poder voltar).
+   [ ] Pequena cutscene de entrada: c\u00e2mera mostra o chefe, ele ruge/levanta o martelo.
+   [ ] Cart\u00e3o com o nome: "O CARRASCO DE FERRO" em letras grandes, com t\u00edtulo.
+   [ ] M\u00fasica muda para um tema de chefe (e some a m\u00fasica da fase).
+   [ ] Barra de vida do chefe aparece depois da entrada, com anima\u00e7\u00e3o.
+   [ ] Pequeno aviso antes: fogueira/checkpoint antes da arena, para o jogador se preparar.
+
+B) ARENA PR\u00d3PRIA
+   [ ] Arena plana e larga, com limites vis\u00edveis (muralhas, escombros, fogo, fuma\u00e7a),
+       em vez de s\u00f3 plataformas soltas para escalar.
+   [ ] Elementos que participam da luta (colunas que quebram, fogo no ch\u00e3o, ondas de choque).
+   [ ] Mudan\u00e7a visual quando o chefe entra na 2\u00aa fase (arena escurece, fogo aumenta).
+
+C) DIFICULDADE E "CARA DE CHEFE" NA LUTA
+   [ ] Mais vida e ataques mais variados; ligar mais r\u00e1pido uma sequ\u00eancia de golpes.
+   [ ] Padr\u00f5es de ataque claros e justos (aviso antes de cada golpe), mas que exijam habilidade.
+   [ ] Ataques de \u00e1rea que obrigam a se mover (onda de choque, investida pela arena).
+   [ ] Invoca\u00e7\u00e3o de soldados em algumas fases da luta, para pressionar.
+   [ ] 2\u00aa fase mais agressiva com ataques novos (a 40% de vida, como no README).
+   [ ] Tempo de recupera\u00e7\u00e3o: o chefe s\u00f3 fica vulner\u00e1vel depois de certos golpes,
+       em vez de poder ser derrubado batendo sem parar.
+   [ ] Resist\u00eancia a ser interrompido (n\u00e3o ficar travado a cada golpe leve).
+   [ ] Ajustar por dificuldade (F\u00e1cil / Normal / Dif\u00edcil): quanto de vida e dano.
+   [ ] Playtest: quantas tentativas o jogador m\u00e9dio precisa? (meta: 2 a 4 tentativas)
+
+D) RECOMPENSA
+   [ ] Anima\u00e7\u00e3o de derrota dram\u00e1tica (c\u00e2mera lenta, explos\u00e3o, queda).
+   [ ] Item/recompensa e cutscene curta depois de vencer, abrindo a pr\u00f3xima \u00e1rea.
+
+NOTA T\u00c9CNICA (Claude): os n\u00fameros exatos de vida/dano/padr\u00f5es est\u00e3o no engine.ts. Antes de
+mexer, vou ler essa parte com calma e propor valores, mostrando o que mudar. (VERIFICAR)
+
+Aplicar o mesmo m\u00e9todo ao Gr\u00e3o-Mestre (fase 6) e ao futuro Rei Sem Rosto.
