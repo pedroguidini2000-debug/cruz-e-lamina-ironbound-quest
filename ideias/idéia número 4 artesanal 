@@ -1,0 +1,45 @@
+Entre a Cruz e a Espada — Expansão e Remasterização
+
+1. Mundo e exploração
+
+- Substituir a estrutura de fases por um mundo 2D com regiões interconectadas, exploração livre, segredos, atalhos e possibilidade de retornar a áreas anteriores.
+- Implementar as sete regiões: Porto de Acre, Floresta Sagrada, Deserto de Gaza, Montanha Sagrada, Batalhão Cruzado, Ponte das Cataratas e Palácio Principal.
+- Garantir que o jogador consiga compreender as conexões e os caminhos de retorno entre as regiões.
+
+2. Progressão da campanha e chefes
+
+- Porto de Acre: Carrasco.
+- Deserto de Gaza: Conselheiro.
+- Batalhão Cruzado: General do Exército.
+- Palácio Principal: Bispo e Anjo.
+- Floresta Sagrada, Montanha Sagrada e Ponte das Cataratas serão regiões exploráveis sem chefes principais.
+
+3. Ponte das Cataratas e itens-chave
+
+- Criar ponte inicialmente bloqueada por um mecanismo quebrado.
+- Após derrotar o General do Exército, obter uma manivela em sua sala.
+- Retornar à ponte, instalar a manivela e liberar permanentemente a passagem.
+- Implementar mecanismos, chaves e objetos necessários para exploração e progressão.
+
+4. Evolução ambiental e reação dos inimigos
+
+- Reformular os cenários com pixel art artesanal e direção artística consistente.
+- Melhorar iluminação, atmosfera, ambientação e identidade visual de cada região.
+- Fazer o mundo reagir às conquistas de Malik.
+- Após a derrota do General, alterar o horário, a iluminação e a atmosfera, passando do dia para o entardecer e posteriormente para a noite.
+- Aumentar progressivamente a presença de patrulhas, reforços e inimigos mais fortes.
+- Representar as ordens do Bispo através dos acontecimentos e documentos encontrados, sem precisar mostrá-lo diretamente.
+
+5. Inventário e arquivos
+
+- Criar menu com abas de armas, equipamentos, itens, itens-chave e arquivos.
+- Registrar automaticamente cartas, papiros, ordens militares e documentos encontrados.
+- Permitir consultar documentos anteriormente coletados.
+- Criar sistema opcional de investigação para conectar pistas e revelar informações sobre a Nova Ordem e a história do mundo.
+- Não tornar a leitura ou investigação obrigatória para concluir a campanha.
+
+6. Polimento geral
+
+- Manter a qualidade dos combates, animações, inimigos e chefes existentes.
+- Aprimorar cenários, efeitos visuais, iluminação e coerência entre personagens e ambientes.
+- Garantir que exploração, combate, progressão e narrativa funcionem de maneira integrada.
