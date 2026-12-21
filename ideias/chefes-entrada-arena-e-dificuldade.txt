@@ -1,52 +1,58 @@
-CHEFES: ENTRADA, ARENA E DIFICULDADE
-====================================
+CHEFES: CHEGADA, DI\u00c1LOGO, VISUAL E DIFICULDADE
+=============================================
 Anotado a pedido do Pedro (ideia dele, falada em \u00e1udio). Ainda N\u00c3O implementado.
+(Corrigido depois que o Pedro explicou melhor.)
 
 
 O QUE O PEDRO PERCEBEU
 ----------------------
-1. O chefe n\u00e3o tem "cara de chefe" na chegada.
-   Exemplo: na fase 3 (O Vale dos Mortos), depois do cen\u00e1rio, o jogador simplesmente chega
-   numa parte com umas plataformas para escalar e o chefe est\u00e1 l\u00e1. N\u00e3o existe o momento
-   de "agora vem o chefe".
-2. O chefe (Carrasco de Ferro) est\u00e1 bom visualmente, mas \u00e9 MUITO F\u00c1CIL de derrotar.
-   Falta sensa\u00e7\u00e3o de desafio e de import\u00e2ncia.
+1. A CHEGADA DO CHEFE EXISTE, MAS N\u00c3O EST\u00c1 BOA.
+   Hoje, quando o jogador chega perto da escada/plataforma (fase 3, Vale dos Mortos), o
+   Carrasco de Ferro salta de longe e cai na frente dele. Isso j\u00e1 \u00e9 uma chegada, mas \u00e9
+   seca: n\u00e3o tem di\u00e1logo, n\u00e3o tem apresenta\u00e7\u00e3o, n\u00e3o d\u00e1 peso.
+   -> O Pedro quer DI\u00c1LOGO na chegada.
+
+2. O CHEFE NO JOGO N\u00c3O SE PARECE COM O DESENHO QUE O PEDRO FEZ.
+   O Pedro criou uma imagem do Carrasco de Ferro. O sprite do jogo n\u00e3o est\u00e1 parecido com ela.
+   -> Redesenhar o sprite para ficar fiel \u00e0 imagem do Pedro.
+   (O Claude n\u00e3o encontrou essa imagem no reposit\u00f3rio; precisa receber o arquivo/foto.)
+
+3. O CHEFE \u00c9 F\u00c1CIL DEMAIS.
+   Visualmente est\u00e1 bom, mas morre r\u00e1pido e n\u00e3o transmite desafio.
 
 
-IDEIAS PARA RESOLVER (a escolher, aos poucos)
----------------------------------------------
-A) CHEGADA / ENTRADA DO CHEFE
-   [ ] Um port\u00e3o, n\u00e9voa ou corredor que marque que ali \u00e9 a arena do chefe.
-   [ ] Ao cruzar a linha da arena, travar a c\u00e2mera e fechar as sa\u00eddas (sem poder voltar).
-   [ ] Pequena cutscene de entrada: c\u00e2mera mostra o chefe, ele ruge/levanta o martelo.
-   [ ] Cart\u00e3o com o nome: "O CARRASCO DE FERRO" em letras grandes, com t\u00edtulo.
-   [ ] M\u00fasica muda para um tema de chefe (e some a m\u00fasica da fase).
-   [ ] Barra de vida do chefe aparece depois da entrada, com anima\u00e7\u00e3o.
-   [ ] Pequeno aviso antes: fogueira/checkpoint antes da arena, para o jogador se preparar.
+A FAZER (a escolher, aos poucos)
+--------------------------------
+A) CHEGADA COM DI\u00c1LOGO
+   [ ] Manter o salto de longe (o Pedro gostou da ideia), mas com mais impacto:
+       tremor de tela, poeira, rachadura no ch\u00e3o quando ele cai.
+   [ ] Di\u00e1logo curto entre Malik e o Carrasco logo depois da queda (caixa de di\u00e1logo com busto,
+       como nas cutscenes da introdu\u00e7\u00e3o). O Claude escreve um rascunho para o Pedro aprovar.
+   [ ] Cart\u00e3o com o nome: "O CARRASCO DE FERRO".
+   [ ] M\u00fasica de chefe come\u00e7a depois do di\u00e1logo; barra de vida do chefe aparece com anima\u00e7\u00e3o.
+   [ ] Travar a c\u00e2mera/arena durante a luta para n\u00e3o dar para fugir.
 
-B) ARENA PR\u00d3PRIA
-   [ ] Arena plana e larga, com limites vis\u00edveis (muralhas, escombros, fogo, fuma\u00e7a),
-       em vez de s\u00f3 plataformas soltas para escalar.
-   [ ] Elementos que participam da luta (colunas que quebram, fogo no ch\u00e3o, ondas de choque).
-   [ ] Mudan\u00e7a visual quando o chefe entra na 2\u00aa fase (arena escurece, fogo aumenta).
+B) VISUAL IGUAL AO DESENHO DO PEDRO
+   [ ] Receber a imagem do Carrasco feita pelo Pedro.
+   [ ] Comparar com o sprite atual (elmo, manto, ombreiras, martelo, propor\u00e7\u00f5es, cores).
+   [ ] Redesenhar o sprite (rig/characters) para ficar fiel, e mostrar pr\u00e9via antes e depois.
+   [ ] Ajustar tamb\u00e9m o busto do chefe no di\u00e1logo para combinar.
 
 C) DIFICULDADE E "CARA DE CHEFE" NA LUTA
-   [ ] Mais vida e ataques mais variados; ligar mais r\u00e1pido uma sequ\u00eancia de golpes.
-   [ ] Padr\u00f5es de ataque claros e justos (aviso antes de cada golpe), mas que exijam habilidade.
+   [ ] Mais vida e ataques mais variados; sequ\u00eancia de golpes encadeados.
+   [ ] Padr\u00f5es claros e justos (aviso antes de cada golpe), mas que exijam habilidade.
    [ ] Ataques de \u00e1rea que obrigam a se mover (onda de choque, investida pela arena).
-   [ ] Invoca\u00e7\u00e3o de soldados em algumas fases da luta, para pressionar.
+   [ ] Invoca\u00e7\u00e3o de soldados em algumas fases da luta.
    [ ] 2\u00aa fase mais agressiva com ataques novos (a 40% de vida, como no README).
-   [ ] Tempo de recupera\u00e7\u00e3o: o chefe s\u00f3 fica vulner\u00e1vel depois de certos golpes,
-       em vez de poder ser derrubado batendo sem parar.
-   [ ] Resist\u00eancia a ser interrompido (n\u00e3o ficar travado a cada golpe leve).
-   [ ] Ajustar por dificuldade (F\u00e1cil / Normal / Dif\u00edcil): quanto de vida e dano.
-   [ ] Playtest: quantas tentativas o jogador m\u00e9dio precisa? (meta: 2 a 4 tentativas)
+   [ ] O chefe s\u00f3 fica vulner\u00e1vel depois de certos golpes; resist\u00eancia a ser interrompido.
+   [ ] Ajustar por dificuldade (F\u00e1cil / Normal / Dif\u00edcil).
+   [ ] Playtest: meta de 2 a 4 tentativas para o jogador m\u00e9dio.
 
 D) RECOMPENSA
-   [ ] Anima\u00e7\u00e3o de derrota dram\u00e1tica (c\u00e2mera lenta, explos\u00e3o, queda).
+   [ ] Anima\u00e7\u00e3o de derrota dram\u00e1tica (c\u00e2mera lenta, queda).
    [ ] Item/recompensa e cutscene curta depois de vencer, abrindo a pr\u00f3xima \u00e1rea.
 
-NOTA T\u00c9CNICA (Claude): os n\u00fameros exatos de vida/dano/padr\u00f5es est\u00e3o no engine.ts. Antes de
-mexer, vou ler essa parte com calma e propor valores, mostrando o que mudar. (VERIFICAR)
+NOTA T\u00c9CNICA (Claude): os n\u00fameros de vida/dano/padr\u00f5es e o salto de chegada est\u00e3o no engine.ts.
+Antes de mexer, vou ler essa parte com calma e propor valores. (VERIFICAR)
 
 Aplicar o mesmo m\u00e9todo ao Gr\u00e3o-Mestre (fase 6) e ao futuro Rei Sem Rosto.
