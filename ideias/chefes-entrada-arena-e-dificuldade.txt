@@ -1,58 +1,58 @@
-CHEFES: CHEGADA, DI\u00c1LOGO, VISUAL E DIFICULDADE
+CHEFES: CHEGADA, DIÁLOGO, VISUAL E DIFICULDADE
 =============================================
-Anotado a pedido do Pedro (ideia dele, falada em \u00e1udio). Ainda N\u00c3O implementado.
+Anotado a pedido do Pedro (ideia dele, falada em áudio). Ainda NÃO implementado.
 (Corrigido depois que o Pedro explicou melhor.)
 
 
 O QUE O PEDRO PERCEBEU
 ----------------------
-1. A CHEGADA DO CHEFE EXISTE, MAS N\u00c3O EST\u00c1 BOA.
+1. A CHEGADA DO CHEFE EXISTE, MAS NÃO ESTÁ BOA.
    Hoje, quando o jogador chega perto da escada/plataforma (fase 3, Vale dos Mortos), o
-   Carrasco de Ferro salta de longe e cai na frente dele. Isso j\u00e1 \u00e9 uma chegada, mas \u00e9
-   seca: n\u00e3o tem di\u00e1logo, n\u00e3o tem apresenta\u00e7\u00e3o, n\u00e3o d\u00e1 peso.
-   -> O Pedro quer DI\u00c1LOGO na chegada.
+   Carrasco de Ferro salta de longe e cai na frente dele. Isso já é uma chegada, mas é
+   seca: não tem diálogo, não tem apresentação, não dá peso.
+   -> O Pedro quer DIÁLOGO na chegada.
 
-2. O CHEFE NO JOGO N\u00c3O SE PARECE COM O DESENHO QUE O PEDRO FEZ.
-   O Pedro criou uma imagem do Carrasco de Ferro. O sprite do jogo n\u00e3o est\u00e1 parecido com ela.
-   -> Redesenhar o sprite para ficar fiel \u00e0 imagem do Pedro.
-   (O Claude n\u00e3o encontrou essa imagem no reposit\u00f3rio; precisa receber o arquivo/foto.)
+2. O CHEFE NO JOGO NÃO SE PARECE COM O DESENHO QUE O PEDRO FEZ.
+   O Pedro criou uma imagem do Carrasco de Ferro. O sprite do jogo não está parecido com ela.
+   -> Redesenhar o sprite para ficar fiel à imagem do Pedro.
+   (O Claude não encontrou essa imagem no repositório; precisa receber o arquivo/foto.)
 
-3. O CHEFE \u00c9 F\u00c1CIL DEMAIS.
-   Visualmente est\u00e1 bom, mas morre r\u00e1pido e n\u00e3o transmite desafio.
+3. O CHEFE É FÁCIL DEMAIS.
+   Visualmente está bom, mas morre rápido e não transmite desafio.
 
 
 A FAZER (a escolher, aos poucos)
 --------------------------------
-A) CHEGADA COM DI\u00c1LOGO
+A) CHEGADA COM DIÁLOGO
    [ ] Manter o salto de longe (o Pedro gostou da ideia), mas com mais impacto:
-       tremor de tela, poeira, rachadura no ch\u00e3o quando ele cai.
-   [ ] Di\u00e1logo curto entre Malik e o Carrasco logo depois da queda (caixa de di\u00e1logo com busto,
-       como nas cutscenes da introdu\u00e7\u00e3o). O Claude escreve um rascunho para o Pedro aprovar.
-   [ ] Cart\u00e3o com o nome: "O CARRASCO DE FERRO".
-   [ ] M\u00fasica de chefe come\u00e7a depois do di\u00e1logo; barra de vida do chefe aparece com anima\u00e7\u00e3o.
-   [ ] Travar a c\u00e2mera/arena durante a luta para n\u00e3o dar para fugir.
+       tremor de tela, poeira, rachadura no chão quando ele cai.
+   [ ] Diálogo curto entre Malik e o Carrasco logo depois da queda (caixa de diálogo com busto,
+       como nas cutscenes da introdução). O Claude escreve um rascunho para o Pedro aprovar.
+   [ ] Cartão com o nome: "O CARRASCO DE FERRO".
+   [ ] Música de chefe começa depois do diálogo; barra de vida do chefe aparece com animação.
+   [ ] Travar a câmera/arena durante a luta para não dar para fugir.
 
 B) VISUAL IGUAL AO DESENHO DO PEDRO
    [ ] Receber a imagem do Carrasco feita pelo Pedro.
-   [ ] Comparar com o sprite atual (elmo, manto, ombreiras, martelo, propor\u00e7\u00f5es, cores).
-   [ ] Redesenhar o sprite (rig/characters) para ficar fiel, e mostrar pr\u00e9via antes e depois.
-   [ ] Ajustar tamb\u00e9m o busto do chefe no di\u00e1logo para combinar.
+   [ ] Comparar com o sprite atual (elmo, manto, ombreiras, martelo, proporções, cores).
+   [ ] Redesenhar o sprite (rig/characters) para ficar fiel, e mostrar prévia antes e depois.
+   [ ] Ajustar também o busto do chefe no diálogo para combinar.
 
 C) DIFICULDADE E "CARA DE CHEFE" NA LUTA
-   [ ] Mais vida e ataques mais variados; sequ\u00eancia de golpes encadeados.
-   [ ] Padr\u00f5es claros e justos (aviso antes de cada golpe), mas que exijam habilidade.
-   [ ] Ataques de \u00e1rea que obrigam a se mover (onda de choque, investida pela arena).
-   [ ] Invoca\u00e7\u00e3o de soldados em algumas fases da luta.
-   [ ] 2\u00aa fase mais agressiva com ataques novos (a 40% de vida, como no README).
-   [ ] O chefe s\u00f3 fica vulner\u00e1vel depois de certos golpes; resist\u00eancia a ser interrompido.
-   [ ] Ajustar por dificuldade (F\u00e1cil / Normal / Dif\u00edcil).
-   [ ] Playtest: meta de 2 a 4 tentativas para o jogador m\u00e9dio.
+   [ ] Mais vida e ataques mais variados; sequência de golpes encadeados.
+   [ ] Padrões claros e justos (aviso antes de cada golpe), mas que exijam habilidade.
+   [ ] Ataques de área que obrigam a se mover (onda de choque, investida pela arena).
+   [ ] Invocação de soldados em algumas fases da luta.
+   [ ] 2ª fase mais agressiva com ataques novos (a 40% de vida, como no README).
+   [ ] O chefe só fica vulnerável depois de certos golpes; resistência a ser interrompido.
+   [ ] Ajustar por dificuldade (Fácil / Normal / Difícil).
+   [ ] Playtest: meta de 2 a 4 tentativas para o jogador médio.
 
 D) RECOMPENSA
-   [ ] Anima\u00e7\u00e3o de derrota dram\u00e1tica (c\u00e2mera lenta, queda).
-   [ ] Item/recompensa e cutscene curta depois de vencer, abrindo a pr\u00f3xima \u00e1rea.
+   [ ] Animação de derrota dramática (câmera lenta, queda).
+   [ ] Item/recompensa e cutscene curta depois de vencer, abrindo a próxima área.
 
-NOTA T\u00c9CNICA (Claude): os n\u00fameros de vida/dano/padr\u00f5es e o salto de chegada est\u00e3o no engine.ts.
+NOTA TÉCNICA (Claude): os números de vida/dano/padrões e o salto de chegada estão no engine.ts.
 Antes de mexer, vou ler essa parte com calma e propor valores. (VERIFICAR)
 
-Aplicar o mesmo m\u00e9todo ao Gr\u00e3o-Mestre (fase 6) e ao futuro Rei Sem Rosto.
+Aplicar o mesmo método ao Grão-Mestre (fase 6) e ao futuro Rei Sem Rosto.
