@@ -459,8 +459,9 @@ export const ARCHER: CharacterDef = {
 
 // ---------------------------------------------------------------- BOSS: O CARRASCO DE FERRO
 const CARRASCO_LOOK: Look = {
-  skin: 0xc89878, hair: 0x2a1a10, tunic: 0x3a2222, pants: 0x2a2020, boots: 0x1a1214, metal: 0x6a7078, accent: 0x9a7a3a,
-  cape: 0x5a1218, head: "greathelm", headColor: 0x5a6068, weapon: "hammer", plate: true, bulk: 5.4,
+  skin: 0xc89878, hair: 0x2a1a10, tunic: 0x2a1214, pants: 0x1c1012, boots: 0x140a0c, metal: 0x5c3d3a, accent: 0x9a7a3a,
+  cape: 0x7a1220, head: "greathelm", headColor: 0x4c4048, weapon: "hammer", plate: true, tabard: true, tabardColor: 0xd9ccba,
+  crossColor: 0x9a1220, bulk: 5.4,
 };
 
 /** Boss death/roar helper: heaving chest, then the whole body shakes with rage. */
@@ -472,7 +473,7 @@ const roarFrames = (st: { legF: [number, number]; legB: [number, number] }, tint
   ], 8).map((p, i) => (i >= 4 ? { ...p, dx: (i % 2 ? 1 : -1) * 0.9 } : p));
 
 function carrasco(key: string, damaged: number): CharacterDef {
-  const look = { ...CARRASCO_LOOK, damaged, headColor: damaged ? 0x4e5258 : CARRASCO_LOOK.headColor };
+  const look = { ...CARRASCO_LOOK, damaged, headColor: damaged ? 0x3a3038 : CARRASCO_LOOK.headColor };
   const st = { legF: [0.5, -0.1] as [number, number], legB: [-0.45, -0.6] as [number, number] };
   return {
     key,

@@ -73,6 +73,7 @@ const LEATHER = 0x503323;
 const CRIMSON = 0x8f2630;
 const STEEL_LIGHT = 0xd5d9dc;
 const STEEL_DARK = 0x343941;
+const PI_ = Math.PI;
 
 /** Render the shared articulated character and add hand-authored heraldry for named bosses. */
 export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: number, ground: number): () => void {
@@ -126,10 +127,16 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
     const tail = add(hip, [(-7 - flutter * 8) * s, (8 - flutter * 5) * s]);
     const tail2 = add(hip, [(-2 - flutter * 5) * s, 11 * s]);
     if (carrasco) {
-      poly([add(left, [2 * s, -s]), add(left, [-3 * s, 0]), add(tail, [-2 * s, 2 * s]), add(tail2, [2 * s, 0])], darken(look.cape, 0.2));
-      // Torn, ember-edged executioner's mantle.
-      line(add(tail, [-2 * s, 2 * s]), add(tail, [-4 * s, 5 * s]), Math.max(1, s), 0x8f241d);
-      line(add(tail2, [2 * s, 0]), add(tail2, [4 * s, 3 * s]), Math.max(1, s), 0x8f241d);
+      // Tattered crimson mantle: dark lining, bright outer layer and a shredded, jagged hem.
+      const a = add(left, [2 * s, -s]), b = add(left, [-3 * s, 0]), c = add(tail, [-2 * s, 2 * s]), d = add(tail2, [2 * s, 0]);
+      poly([a, b, c, d], darken(look.cape, 0.55));
+      poly([add(a, [0, 1.2 * s]), add(b, [0.8 * s, s]), add(c, [0.6 * s, -0.8 * s]), add(d, [-0.8 * s, -0.8 * s])], look.cape);
+      line(add(left, [-s, 2 * s]), add(tail, [0.4 * s, 0]), Math.max(1, s), lighten(look.cape, 0.14));
+      for (let i = 0; i < 6; i++) {
+        const pt = (t: number): [number, number] => [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t];
+        poly([pt(i / 6), pt((i + 1) / 6), add(pt((i + 0.5) / 6), [-(1.2 + (i % 3) * 0.9) * s, (2.4 + ((i * 5) % 3) * 1.1) * s])], i % 2 ? darken(look.cape, 0.25) : look.cape);
+      }
+      for (let i = 0; i < 5; i++) disc(add(left, [-(1 + i * 0.9) * s, (3 + ((i * 7) % 5) * 1.6) * s]), Math.max(0.6, 0.6 * s), 0x3a040a);
     } else if (grandmaster) {
       poly([add(left, [2 * s, -s]), add(left, [-2.5 * s, 0]), add(tail, [-s, 2 * s]), add(tail2, [2 * s, 0])], darken(look.cape, 0.08));
       line(add(left, [-2 * s, 0]), add(tail, [-s, 2 * s]), Math.max(1, s), GOLD);
@@ -142,12 +149,88 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   }
 
   const shade = (color: number) => darken(color, 0.35);
-  line(armB[0], armB[1], limbT, shade(armCol));
-  line(armB[1], armB[2], limbT, shade(armCol));
-  disc(armB[2], 1.2 * s, shade(look.plate ? look.metal : look.skin));
-  line(legB[0], legB[1], limbT + 1, shade(legCol));
-  line(legB[1], legB[2], limbT, shade(legCol));
-  drawFoot(legB[2], shade(look.boots));
+  /** Tapered armour plate between two joints: lit upper edge, shaded lower edge, riveted bands. (Carrasco only.) */
+  const plateLimb = (a: [number, number], b: [number, number], wa: number, wb: number, base: number, bands = 3) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const up = ny < 0 ? 1 : -1;
+    const P = (t: number, k: number): [number, number] => {
+      const w = wa + (wb - wa) * t;
+      return [a[0] + dx * t + nx * k * w, a[1] + dy * t + ny * k * w];
+    };
+    poly([P(0, -1), P(1, -1), P(1, 1), P(0, 1)], base);
+    line(P(0, 0.72 * up), P(1, 0.72 * up), Math.max(1, 0.9 * s), lighten(base, 0.5));
+    line(P(0, -0.8 * up), P(1, -0.8 * up), Math.max(1, 0.9 * s), darken(base, 0.4));
+    for (let i = 1; i <= bands; i++) {
+      const t = i / (bands + 1);
+      line(P(t, -1), P(t, 1), Math.max(1, 0.9 * s), darken(base, 0.45));
+      line(P(t + 0.05, -0.85), P(t + 0.05, 0.85), Math.max(1, 0.5 * s), lighten(base, 0.22));
+      disc(P(t, 0.6 * up), Math.max(0.5, 0.35 * s), GOLD);
+    }
+  };
+  const bronze = look.metal;
+  const plateArm = (arm: readonly [[number, number], [number, number], [number, number]], back: boolean) => {
+    const base = back ? darken(bronze, 0.3) : bronze;
+    plateLimb(arm[0], arm[1], 2.7 * s, 2.3 * s, base, 3);
+    // spiked elbow cop
+    disc(arm[1], 2.6 * s, lighten(base, 0.38));
+    disc(arm[1], 2.1 * s, darken(base, 0.1));
+    disc(add(arm[1], [-0.5 * s, -0.6 * s]), 1.1 * s, lighten(base, 0.5));
+    disc(arm[1], 0.7 * s, GOLD);
+    const dx = arm[1][0] - arm[0][0], dy = arm[1][1] - arm[0][1], l = Math.hypot(dx, dy) || 1;
+    line(arm[1], add(arm[1], [(dy / l) * 3.4 * s, (-dx / l) * 3.4 * s]), Math.max(2, 1.6 * s), lighten(base, 0.2));
+    // vambrace with a flared cuff and a heavy gauntlet
+    plateLimb(arm[1], arm[2], 2.2 * s, 1.8 * s, base, 2);
+    const cx = arm[1][0] + (arm[2][0] - arm[1][0]) * 0.74, cy = arm[1][1] + (arm[2][1] - arm[1][1]) * 0.74;
+    plateLimb([cx, cy], arm[2], 2.9 * s, 2.5 * s, darken(base, 0.08), 0);
+    line(add([cx, cy], [0, 0]), add(arm[2], [0, 0]), Math.max(1, 0.9 * s), GOLD);
+    disc(arm[2], 2.4 * s, darken(base, 0.25));
+    disc(add(arm[2], [-0.5 * s, -0.6 * s]), 1.3 * s, lighten(base, 0.35));
+    line(add(arm[2], [-1.2 * s, 0.4 * s]), add(arm[2], [1.2 * s, 0.4 * s]), Math.max(1, 0.6 * s), darken(base, 0.5));
+  };
+  const plateLeg = (leg: readonly [[number, number], [number, number], [number, number]], back: boolean) => {
+    const base = back ? darken(bronze, 0.3) : bronze;
+    plateLimb(leg[0], leg[1], 3.0 * s, 2.5 * s, base, 3);
+    // spiked knee cop
+    disc(leg[1], 2.9 * s, lighten(base, 0.38));
+    disc(leg[1], 2.4 * s, darken(base, 0.08));
+    disc(add(leg[1], [-0.6 * s, -0.7 * s]), 1.2 * s, lighten(base, 0.5));
+    disc(leg[1], 0.8 * s, GOLD);
+    line(leg[1], add(leg[1], [2.6 * s, -0.6 * s]), Math.max(2, 1.6 * s), lighten(base, 0.2));
+    plateLimb(leg[1], leg[2], 2.5 * s, 2.0 * s, base, 3);
+    // armoured boot with a pointed toe
+    const f = leg[2];
+    poly([add(f, [-2 * s, -2 * s]), add(f, [2 * s, -2 * s]), add(f, [4.6 * s, 0.6 * s]), add(f, [4.4 * s, 1.6 * s]), add(f, [-2.2 * s, 1.6 * s])], darken(base, back ? 0.25 : 0.1));
+    line(add(f, [-2 * s, -0.4 * s]), add(f, [4 * s, -0.2 * s]), Math.max(1, 0.8 * s), lighten(base, 0.25));
+    disc(add(f, [3.8 * s, 0.4 * s]), 0.7 * s, GOLD);
+  };
+  if (carrasco) plateArm(armB, true);
+  else {
+    line(armB[0], armB[1], limbT, shade(armCol));
+    line(armB[1], armB[2], limbT, shade(armCol));
+    disc(armB[2], 1.2 * s, shade(look.plate ? look.metal : look.skin));
+  }
+  if (carrasco) {
+    // Heavy cross-tipped chains trail from the off hand and sway with the body.
+    const h0 = armB[2];
+    const sway = (p.cape - 0.5) * 5;
+    let prev: [number, number] = h0;
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12;
+      const q: [number, number] = [h0[0] + (-2 + sway * t + Math.sin(t * 4 + p.cape * 3) * 0.8) * s, h0[1] + t * 15 * s];
+      line(prev, q, Math.max(1, 0.9 * s), i % 2 ? BRASS : darken(BRASS, 0.4));
+      if (i % 2 === 0) disc(q, Math.max(0.7, 0.7 * s), darken(BRASS, 0.2));
+      prev = q;
+    }
+    line(prev, add(prev, [0, 3.2 * s]), Math.max(1, 0.9 * s), GOLD);
+    line(add(prev, [-1.3 * s, 1.2 * s]), add(prev, [1.3 * s, 1.2 * s]), Math.max(1, 0.9 * s), GOLD);
+  }
+  if (carrasco) plateLeg(legB, true);
+  else {
+    line(legB[0], legB[1], limbT + 1, shade(legCol));
+    line(legB[1], legB[2], limbT, shade(legCol));
+    drawFoot(legB[2], shade(look.boots));
+  }
 
   const bw = look.bulk * s;
   const perp: [number, number] = [Math.cos(p.lean), Math.sin(p.lean)];
@@ -187,7 +270,9 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
     line(add(mid, [-bw * 0.55, 1.8 * s]), add(shoulder, [-bw * 0.25, 2.5 * s]), Math.max(1, s), lighten(look.tunic, 0.12));
     line(add(mid, [bw * 0.42, 2.4 * s]), add(hip, [bw * 0.25, 5 * s]), Math.max(1, s), darken(look.tunic, 0.38));
   }
-  if (look.tabard) {
+  if (carrasco) {
+    // long tabard, mantle and relics are painted after the legs
+  } else if (look.tabard) {
     const low = add(hip, [Math.sin(p.legF[0]) * 3 * s, 7 * s]);
     poly([
       add(shoulder, [-perp[0] * bw * 0.6, -perp[1] * bw * 0.6 + s]),
@@ -213,19 +298,7 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
 
   // Ornate shoulders and chest insignia make boss rank readable at gameplay scale.
   if (carrasco) {
-    for (const side of [-1, 1]) {
-      const pauldron = add(shoulder, [side * 3.8 * s, 0.8 * s]);
-      disc(pauldron, 3.6 * s, STEEL_DARK);
-      disc(add(pauldron, [-0.5 * s, -0.8 * s]), 2.2 * s, 0x8b3030);
-      line(add(pauldron, [-2.1 * s, -1.4 * s]), add(pauldron, [1.8 * s, -2.1 * s]), Math.max(1, s), 0x9ca2a8);
-      line(add(pauldron, [side * 1.5 * s, -2.5 * s]), add(pauldron, [side * 3.6 * s, -5 * s]), Math.max(2, 2 * s), 0x6a7078);
-      disc(add(pauldron, [side * 3.6 * s, -5 * s]), 1.1 * s, 0x9a7a3a);
-    }
-    // Iron executioner's brand and rivets across the breastplate.
-    const sigil = add(mid, [0, 1.5 * s]);
-    line(add(sigil, [-2.5 * s, -2.5 * s]), add(sigil, [2.5 * s, 2.5 * s]), Math.max(2, s), 0x9a3030);
-    line(add(sigil, [2.5 * s, -2.5 * s]), add(sigil, [-2.5 * s, 2.5 * s]), Math.max(2, s), 0x9a3030);
-    for (const side of [-1, 1]) disc(add(shoulder, [side * 4.7 * s, 3 * s]), 0.9 * s, 0xc49b54);
+    // pauldrons, mantle and relics are painted later
   } else if (grandmaster) {
     for (const side of [-1, 1]) {
       const pauldron = add(shoulder, [side * 3.4 * s, 0.5 * s]);
@@ -252,18 +325,78 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
     }
   }
 
-  line(legF[0], legF[1], limbT + 1, legCol);
-  line(legF[1], legF[2], limbT, legCol);
-  if (look.plate) {
-    disc(legF[1], 1.7 * s, darken(look.metal, 0.12));
-    disc(legF[1], 1.1 * s, lighten(look.metal, 0.24));
-    line(add(legF[1], [-1.2 * s, 1.5 * s]), add(legF[2], [0, -2 * s]), Math.max(1, s), darken(look.metal, 0.28));
-  } else {
-    line(add(legF[0], [-1.4 * s, 2 * s]), add(legF[1], [-1.2 * s, -1.5 * s]), Math.max(1, s), lighten(look.pants, 0.12));
+  if (carrasco) plateLeg(legF, false);
+  else {
+    line(legF[0], legF[1], limbT + 1, legCol);
+    line(legF[1], legF[2], limbT, legCol);
+    if (look.plate) {
+      disc(legF[1], 1.7 * s, darken(look.metal, 0.12));
+      disc(legF[1], 1.1 * s, lighten(look.metal, 0.24));
+      line(add(legF[1], [-1.2 * s, 1.5 * s]), add(legF[2], [0, -2 * s]), Math.max(1, s), darken(look.metal, 0.28));
+    } else {
+      line(add(legF[0], [-1.4 * s, 2 * s]), add(legF[1], [-1.2 * s, -1.5 * s]), Math.max(1, s), lighten(look.pants, 0.12));
+    }
+    drawFoot(legF[2], look.boots);
   }
-  drawFoot(legF[2], look.boots);
+  if (carrasco) {
+    const cloth = look.tabardColor ?? 0xd9ccba;
+    const sway = (p.cape - 0.4) * 2 * s;
+    // ---- long bloodied tabard from the belt to the knees, with a shredded hem
+    const tl = add(hip, [-bw * 0.95, -2 * s]), tr = add(hip, [bw * 0.95, -2 * s]);
+    const bl = add(hip, [-bw * 1.0 + sway, 9.8 * s]), br = add(hip, [bw * 1.0 + sway, 9.8 * s]);
+    const hem: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      hem.push([bl[0] + (br[0] - bl[0]) * t, bl[1] + (br[1] - bl[1]) * t + (i % 2 ? 1.9 : 0) * s + ((i * 5) % 3) * 0.5 * s]);
+    }
+    poly([tl, tr, ...hem.slice().reverse()], cloth);
+    poly([tl, add(tl, [bw * 0.5, 0]), add(bl, [bw * 0.5 + sway * 0.3, 8 * s]), bl], darken(cloth, 0.2));
+    line(add(hip, [-bw * 0.2, -s]), add(hip, [-bw * 0.25 + sway * 0.5, 9.2 * s]), Math.max(1, 0.8 * s), darken(cloth, 0.3));
+    line(add(hip, [bw * 0.38, -s]), add(hip, [bw * 0.42 + sway * 0.6, 9.2 * s]), Math.max(1, 0.8 * s), darken(cloth, 0.18));
+    const cx = add(hip, [bw * 0.05 + sway * 0.4, 4 * s]);
+    line(add(cx, [0, -3.2 * s]), add(cx, [0, 3.6 * s]), Math.max(2, 1.5 * s), look.crossColor ?? CRIMSON);
+    line(add(cx, [-2.2 * s, -s]), add(cx, [2.2 * s, -s]), Math.max(2, 1.5 * s), look.crossColor ?? CRIMSON);
+    line(add(cx, [-0.3 * s, -3 * s]), add(cx, [-0.3 * s, 3.2 * s]), Math.max(1, 0.5 * s), lighten(look.crossColor ?? CRIMSON, 0.3));
+    line(tl, bl, Math.max(1, 0.9 * s), BRASS);
+    line(tr, br, Math.max(1, 0.9 * s), BRASS);
+    for (let i = 0; i < 12; i++) disc(add(hip, [(((i * 37) % 13) - 6) * 0.7 * s + sway * 0.5, (1 + ((i * 53) % 17) * 0.55) * s]), Math.max(0.5, (0.3 + (i % 3) * 0.18) * s), i % 3 ? 0x5a0a10 : 0x3a060a);
+    // red banner strip with a gold cross hanging from the belt
+    const bx = add(hip, [-bw * 0.55 + sway * 0.6, 0]);
+    poly([add(bx, [-1.3 * s, -s]), add(bx, [1.3 * s, -s]), add(bx, [1.1 * s, 8.4 * s]), add(bx, [0, 7.2 * s]), add(bx, [-1.1 * s, 8.4 * s])], 0x8a1420);
+    line(bx, add(bx, [0, 6 * s]), Math.max(1, 0.8 * s), GOLD);
+    line(add(bx, [-s, 2.4 * s]), add(bx, [s, 2.4 * s]), Math.max(1, 0.8 * s), GOLD);
 
-  disc(add(shoulder, [0, -1.5 * s]), 1.4 * s, closedHelmed ? darken(look.headColor, 0.28) : look.skin);
+    // ---- tattered mantle flowing from the hood over both shoulders
+    const sh = (dx: number, dy: number) => add(shoulder, [dx * s, dy * s]);
+    poly([sh(-1.5, -2.4), sh(-6.6, -0.4), sh(-7.2, 3), sh(-6.4, 7), sh(-4.6, 5.4), sh(-3.2, 8.6), sh(-1.4, 6.2), sh(0.6, 8.4), sh(2.3, 6), sh(4.2, 7.2), sh(5.7, 3.2), sh(5.2, -0.2), sh(2, -2.4)], 0x4a0c14);
+    poly([sh(-1.2, -1.6), sh(-5.6, 0.2), sh(-6.1, 3), sh(-5.2, 6.2), sh(-3.2, 4.8), sh(-2.2, 7.4), sh(-0.8, 5.4), sh(0.8, 7.2), sh(2, 5.2), sh(3.6, 6.2), sh(4.7, 3), sh(4.2, 0), sh(1.8, -1.6)], 0x8a1626);
+    for (const [x0, x1] of [[-3.8, -4.6], [-1.2, -1.4], [1.6, 2.4], [3.6, 4.4]] as [number, number][]) line(sh(x0, -1.2), sh(x1, 5.4), Math.max(1, 0.8 * s), 0x4a0c14);
+    line(sh(-1.2, -1.8), sh(4.2, -1.4), Math.max(1, 0.9 * s), lighten(0x8a1626, 0.25));
+    for (let i = 0; i < 6; i++) disc(sh(-5 + i * 1.8, 2 + ((i * 3) % 4)), Math.max(0.6, 0.5 * s), 0x3a040a);
+
+    // ---- relics hanging over the mantle
+    const shrine = sh(0.3, 4.2);
+    poly([add(shrine, [-1.1 * s, -1.5 * s]), add(shrine, [1.1 * s, -1.5 * s]), add(shrine, [1.1 * s, 1.8 * s]), add(shrine, [-1.1 * s, 1.8 * s])], GOLD);
+    poly([add(shrine, [-0.65 * s, -s]), add(shrine, [0.65 * s, -s]), add(shrine, [0.65 * s, 1.3 * s]), add(shrine, [-0.65 * s, 1.3 * s])], 0x2a1410);
+    disc(add(shrine, [0, -0.2 * s]), Math.max(0.5, 0.5 * s), 0xe0c8b0);
+    line(add(shrine, [0, -1.5 * s]), add(shrine, [0, -2.4 * s]), Math.max(1, 0.6 * s), GOLD);
+    for (let i = 0; i < 6; i++) disc(sh(-2.2 - i * 0.12, 1.6 + i * 1.4), Math.max(0.6, 0.5 * s), i % 2 ? 0xa0161e : 0x701018);
+    const c0 = sh(bw / s * 0.6, 1.4), c1 = add(hip, [-bw * 0.4, -s]);
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10;
+      disc([c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t + Math.sin(t * PI_) * 1.2 * s], Math.max(0.6, 0.55 * s), i % 2 ? BRASS : 0x7a5a28);
+    }
+    line(c1, add(c1, [0, 4 * s]), Math.max(1, 0.8 * s), GOLD);
+    line(add(c1, [-1.3 * s, 1.4 * s]), add(c1, [1.3 * s, 1.4 * s]), Math.max(1, 0.8 * s), GOLD);
+    // far pauldron, peeking behind the hood
+    for (let i = 0; i < 2; i++) {
+      const c = sh(-4.2 + i * 0.4, 0.4 + i * 1.9), r = (3.3 - i * 0.5) * s;
+      disc(c, r, lighten(bronze, 0.3));
+      disc(c, r - 0.6 * s, darken(bronze, 0.3 + i * 0.05));
+    }
+  }
+
+  disc(add(shoulder, [0, -1.5 * s]), carrasco ? 2.4 * s : 1.4 * s, carrasco ? 0x2a0a10 : closedHelmed ? darken(look.headColor, 0.28) : look.skin);
   drawHead(head, 3.6 * s);
   if (look.shield !== undefined) {
     const sp = p.shieldUp ? add(shoulder, [5 * s, 3 * s]) : add(armB[2], [s, 0]);
@@ -279,14 +412,33 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
   // Regular enemies grow their weapons only a little with the body scale (bosses keep theirs oversized on purpose).
   const weaponScale = carrasco || grandmaster ? s : 1 + (s - 1) * 0.35;
   drawWeapon(hand);
-  line(armF[0], armF[1], limbT, armCol);
-  line(armF[1], armF[2], limbT, look.plate ? look.metal : darken(look.tunic, 0.1));
-  disc(hand, 1.4 * s, look.plate ? darken(look.metal, 0.2) : look.skin);
+  if (carrasco) {
+    plateArm(armF, false);
+    // big layered, spiked pauldron over the near shoulder
+    const pa = add(shoulder, [1.7 * s, 1.5 * s]);
+    for (let i = 0; i < 3; i++) {
+      const c = add(pa, [i * 0.5 * s, i * 2.1 * s]), r = (4.1 - i * 0.5) * s;
+      disc(c, r, lighten(bronze, 0.42));
+      disc(c, r - 0.7 * s, darken(bronze, 0.1 + 0.07 * i));
+      disc(add(c, [-0.5 * s, -0.8 * s]), r * 0.5, lighten(bronze, 0.32));
+    }
+    for (const [dx, dy, len] of [[2.6, -2.6, 3.4], [3.6, -1.0, 2.6]] as [number, number, number][]) {
+      const base = add(pa, [dx * s, dy * s]), tip = add(pa, [(dx + 1.3) * s, (dy - len) * s]);
+      line(base, tip, Math.max(2, 1.8 * s), lighten(bronze, 0.4));
+      disc(tip, 0.6 * s, lighten(bronze, 0.6));
+    }
+    line(add(pa, [0.6 * s, 1.0 * s]), add(pa, [0.6 * s, 4.6 * s]), Math.max(1, 0.9 * s), GOLD);
+    line(add(pa, [-0.7 * s, 2.4 * s]), add(pa, [1.9 * s, 2.4 * s]), Math.max(1, 0.9 * s), GOLD);
+  } else {
+    line(armF[0], armF[1], limbT, armCol);
+    line(armF[1], armF[2], limbT, look.plate ? look.metal : darken(look.tunic, 0.1));
+    disc(hand, 1.4 * s, look.plate ? darken(look.metal, 0.2) : look.skin);
+  }
 
   // Motion smear: a pale crescent that trails the blade through the swing. It is painted after shading and outline,
   // only on empty pixels, so it never covers the fighter and never gets a dark contour.
   const swingReach = look.weapon === "scimitar" || look.weapon === "royal" ? 15 : look.weapon === "sword" ? 13
-    : look.weapon === "greatsword" ? (grandmaster ? 22 : 18) : look.weapon === "mace" ? 12 : look.weapon === "hammer" ? 22 : 0;
+    : look.weapon === "greatsword" ? (grandmaster ? 22 : 18) : look.weapon === "mace" ? 12 : look.weapon === "hammer" ? 25 : 0;
   return () => {
     const trail = p.trail ?? 0;
     if (!swingReach || Math.abs(trail) < 0.05 || p.bell) return;
@@ -340,16 +492,18 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
       return;
     }
     if (look.head === "greathelm" && carrasco) {
-      // Carrasco's unmistakable executioner's mask: a single red eye slit and riveted, brutal faceplate.
-      disc(at, r, look.skin);
-      poly([face(-r / s - 1, 0.4), face(r / s + 1, 0), face(r / s + 0.7, -r / s - 1.5), face(-r / s - 0.7, -r / s - 1)], look.headColor);
-      line(face(-r / s, -r / s - 0.3), face(r / s + 0.7, -r / s - 0.3), Math.max(1, s), 0x22242a);
-      line(face(-r / s + 0.8, 0.1), face(r / s + 0.8, 0.1), Math.max(1, 1.5 * s), 0x9d2827);
-      line(face(r / s * 0.75, 0.2), face(r / s * 0.55, r / s + 1.5), Math.max(1, s), 0x25272d);
-      for (const side of [-1, 1]) {
-        disc(face(side * (r / s + 0.1), 0.8), 0.8 * s, GOLD);
-        line(face(side * 1.1, -r / s - 1.2), face(side * 1.8, -r / s - 3.7), Math.max(1, s), 0x6a7078);
-      }
+      // The Executioner: a pointed black hood draped over a closed iron helm whose visor is a single cross-shaped opening.
+      const R = r / s;
+      const hood = 0x1c0c0e, steel = look.headColor;
+      poly([face(-R - 2.4, 5.5), face(-R - 2.0, -0.5), face(-R * 0.7, -R - 2.6), face(0.6, -R - 4.6), face(R * 0.9, -R - 1.6), face(R + 1.2, 0.2), face(R + 0.4, 4.6), face(0, 6.5)], hood);
+      line(face(-R - 1.2, 3), face(-R * 0.5, -R - 1.8), Math.max(1, s), 0x3a1a1c);
+      line(face(0.8, -R - 3.6), face(R * 0.9, -R - 1.2), Math.max(1, s), 0x6a1a22);
+      poly([face(-0.8, -R - 0.4), face(R * 0.8, -R - 0.2), face(R + 0.6, 0.4), face(R + 0.4, R * 0.7), face(R * 0.5, R + 1.4), face(-0.8, R + 0.8)], steel);
+      line(face(-0.6, -R - 0.2), face(R * 0.8, -R), Math.max(1, s), lighten(steel, 0.3));
+      line(face(R * 0.55, -R * 0.9), face(R * 0.55, R * 0.75), Math.max(1, 1.1 * s), OUT);
+      line(face(R * 0.05, -R * 0.2), face(R + 0.4, -R * 0.2), Math.max(1, 1.1 * s), OUT);
+      line(face(-0.8, R + 0.5), face(R * 0.5, R + 1.1), Math.max(1, 0.8 * s), GOLD);
+      for (const [x, y] of [[0.2, -R], [R * 0.9, 0.1], [0.2, R * 0.6]] as [number, number][]) disc(face(x, y), Math.max(0.5, 0.45 * s), GOLD);
       return;
     }
     if (closedHelmed) {
@@ -446,16 +600,26 @@ export function drawHuman(pc: PixelCanvas, look: Look, p: Pose, s: number, cx: n
     }
     switch (look.weapon) {
       case "hammer": {
-        line(point(-6), point(19), Math.max(2, 1.7 * s), LEATHER);
-        line(point(-4, -0.7), point(16, -0.7), Math.max(1, s), 0x9a7445);
-        line(point(-1, -1), point(1, 1), Math.max(2, 2 * s), 0x9a7445);
-        const head = point(18);
-        poly([point(14.5, -6.5), point(21.5, -6.5), point(22.5, -4.4), point(22.5, 4.4), point(21.5, 6.5), point(14.5, 6.5)], 0x555b64);
-        poly([point(15.2, -5.2), point(20.8, -5.2), point(20.8, -3.2), point(15.2, -3.2)], 0xa2a8ad);
-        line(point(18, -6.2), point(18, 6.2), Math.max(1, s), 0x33363c);
-        disc(head, 1.5 * s, 0x9f252a);
-        disc(head, 0.7 * s, p.glow ? 0xffa044 : GOLD);
-        for (const side of [-1, 1]) line(point(20, side * 4.5), point(23, side * 5.5), Math.max(1, s), 0x777d85);
+        // The Executioner's greatsword: a long bloodied blade with an ornate gold cross-guard (the type keeps its old name).
+        const len = 25;
+        line(point(-5), point(2), Math.max(2, 1.7 * s), LEATHER);
+        for (const k of [-3.5, -1.8, -0.2]) line(point(k, -0.9), point(k, 0.9), Math.max(1, 0.7 * s), 0x2a1a12);
+        disc(point(-5.5), 1.4 * s, GOLD);
+        line(point(2.4, -5.8), point(2.4, 5.8), Math.max(2, 1.6 * s), GOLD);
+        for (const side of [-1, 1]) {
+          disc(point(2.4, side * 6), 1.1 * s, GOLD);
+          line(point(2.4, side * 5.8), point(4.6, side * 6.4), Math.max(1, 0.8 * s), GOLD);
+          line(point(2.4, side * 5.8), point(0.6, side * 6.4), Math.max(1, 0.8 * s), GOLD);
+        }
+        disc(point(2.4), 1.2 * s, 0x8a1420);
+        poly([point(3.2, -2.3), point(len - 5, -2.1), point(len + 2.5, 0), point(len - 5, 2.1), point(3.2, 2.3)], 0x5e4a4c);
+        poly([point(3.6, -1.4), point(len - 6, -1.3), point(len + 0.5, 0), point(len - 6, 1.3), point(3.6, 1.4)], 0x9a8484);
+        line(point(4, 0), point(len - 2, 0), Math.max(1, 0.7 * s), 0x6a5048);
+        line(point(4, -1.6), point(len - 3, -1.5), Math.max(1, 0.6 * s), 0xd8c4bc);
+        for (const [d0, d1, off] of [[4.5, 9.5, 1.0], [11, 14.5, -1.0], [17.5, 21, 0.9]] as [number, number, number][]) line(point(d0, off), point(d1, off * 0.8), Math.max(1, 0.9 * s), 0x7a1018);
+        for (const [d0, off] of [[6.5, 0.2], [13, 0.3], [20, -0.2], [23, 0.4]] as [number, number][]) disc(point(d0, off), Math.max(0.6, 0.6 * s), 0x4e060c);
+        line(point(6, -1), point(6, 1), Math.max(1, 0.5 * s), 0x4a3028);
+        if (p.glow) disc(point(len), 1.3 * s, 0xffd890);
         break;
       }
       case "greatsword":
