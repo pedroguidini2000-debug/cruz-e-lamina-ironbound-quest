@@ -18,6 +18,7 @@ import Phaser from "phaser";
 import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, GRANDMASTER, GRANDMASTER_BLESSED, type CharacterDef } from "./art/characters";
 import { bakeNearSkyline, bakeFlags, bakeMerchant, FLAG_W, FLAG_H, FLAG_FRAMES, MERCH_W, MERCH_H, MERCH_FRAMES } from "./art/scenery";
 import { bakeHouse, HOUSE_W, HOUSE_H, HOUSE_FRAMES } from "./art/props";
+import { bakeGround, GROUND_TILE_H, GROUND_TOP } from "./art/ground";
 import type { EnemyKind, LevelDef } from "./levels";
 import type { Sound } from "./audio";
 import { bakeAngel, bakeSiege, ANGEL_W, ANGEL_H, ANGEL_FRAMES } from "./art/blessings";
@@ -191,17 +192,11 @@ export class GameScene extends Phaser.Scene {
     // --- ground + platforms
     const L = this.level.length;
     const tint = Phaser.Display.Color.HexStringToColor(this.level.tint).color;
-    const gr = this.add.graphics().setDepth(-5);
-    gr.fillStyle(tint).fillRect(0, GROUND, L, H - GROUND);
-    const light = Phaser.Display.Color.IntegerToColor(tint).lighten(18).color;
-    const dark = Phaser.Display.Color.IntegerToColor(tint).darken(30).color;
-    gr.fillStyle(light).fillRect(0, GROUND, L, 2);
-    gr.fillStyle(dark).fillRect(0, GROUND + 2, L, 1);
-    let seed = this.level.id * 999;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let x = 0; x < L; x += 6) {
-      if (rnd() < 0.5) gr.fillStyle(rnd() < 0.5 ? dark : light).fillRect(x + Math.floor(rnd() * 4), GROUND + 5 + Math.floor(rnd() * 28), 2 + Math.floor(rnd() * 5), 1);
-    }
+    // hand-drawn ground strip (stones / earth / planks by theme) repeated along the whole level;
+    // its top rows (pebbles, bones, tufts) are drawn above the walking line, behind the characters
+    const groundKey = `ground_${this.level.id}`;
+    if (!this.textures.exists(groundKey)) this.textures.addCanvas(groundKey, bakeGround(this.level.skyline, tint, this.level.id));
+    this.add.tileSprite(0, GROUND - GROUND_TOP, L, GROUND_TILE_H, groundKey).setOrigin(0).setDepth(-5);
     for (const p of this.level.platforms) {
       const key = `siege_${p.w}_${GROUND - p.y}`;
       if (!this.textures.exists(key)) this.textures.addCanvas(key, bakeSiege(p.w, GROUND - p.y));
