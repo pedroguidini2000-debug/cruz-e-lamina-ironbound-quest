@@ -1,0 +1,19 @@
+TELA E HUD NO CELULAR (observado nas capturas do Pedro)
+=======================================================
+Anotado pelo Claude em 21/12/2026, olhando as capturas de tela do jogo no celular (Chrome, em pé).
+
+O QUE EU VI
+-----------
+1. Com o celular EM PÉ, o jogo aparece só numa faixa no meio da tela (cerca de 1/4 da altura).
+   Em cima e embaixo sobra muito espaço preto. Os personagens e o cenário ficam pequenos.
+2. O HUD (moedas, poções, barra de vida) fica cortado em cima pela barra do navegador.
+3. Os botões de toque (ENT, POÇ, ESQ, PUL, FOR, ATK e as setas) estão bem posicionados e fáceis de achar.
+
+IDEIAS
+------
+[A] [ ] Modo paisagem em tela cheia: pedir para girar o celular, esconder a barra do navegador
+        (Fullscreen API) e usar toda a largura. O jogo fica ~3x maior.
+[A] [ ] Instalar como app (PWA) com orientação travada em paisagem e sem barra do navegador.
+[M] [ ] Reposicionar o HUD para dentro da área do jogo (e respeitando a área segura do notch).
+[M] [ ] Se continuar em pé: aproveitar o espaço de cima/baixo (ex.: HUD fora da cena, botões maiores).
+[B] [ ] Aviso amigável: "Gire o celular para jogar melhor".

@@ -17,6 +17,7 @@ export const SHOP = [
 import Phaser from "phaser";
 import { ALL_CHARACTERS, bakeCharacter, CARRASCO, CARRASCO_RAGE, GRANDMASTER, GRANDMASTER_BLESSED, type CharacterDef } from "./art/characters";
 import { bakeNearSkyline, bakeFlags, bakeMerchant, FLAG_W, FLAG_H, FLAG_FRAMES, MERCH_W, MERCH_H, MERCH_FRAMES } from "./art/scenery";
+import { bakeHouse, HOUSE_W, HOUSE_H, HOUSE_FRAMES } from "./art/props";
 import type { EnemyKind, LevelDef } from "./levels";
 import type { Sound } from "./audio";
 import { bakeAngel, bakeSiege, ANGEL_W, ANGEL_H, ANGEL_FRAMES } from "./art/blessings";
@@ -364,7 +365,8 @@ export class GameScene extends Phaser.Scene {
     this.updateWaves();
     this.enemies = this.enemies.filter((e) => e.spr.active);
     this.bg.tilePositionX = (this.cameras.main.scrollX * 0.15) / this.bgScale;
-    this.skyline.forEach((t, i) => { t.tilePositionX = this.cameras.main.scrollX * (0.3 + i * 0.25); });
+    // detailed buildings (i = 0) are the nearest layer and scroll fastest; the hazy silhouettes (i = 1) sit behind them
+    this.skyline.forEach((t, i) => { t.tilePositionX = this.cameras.main.scrollX * (0.55 - i * 0.25); });
     this.updateWorld(dt);
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     this.prev = { ...input };
@@ -941,25 +943,14 @@ export class GameScene extends Phaser.Scene {
       g.lineStyle(2, 0x5a3a1a).lineBetween(2, 2, 18, 18);
       g.fillStyle(0x3a2a1a).fillRect(2, 2, 2, 2).fillRect(16, 2, 2, 2).fillRect(2, 16, 2, 2).fillRect(16, 16, 2, 2);
       g.generateTexture("crate", 20, 20); g.clear();
-      // house (mud brick with door + arch)
-      g.fillStyle(0x1a100a).fillRect(0, 10, 64, 54);
-      g.fillStyle(0x9a7a56).fillRect(2, 12, 60, 52);
-      g.fillStyle(0xb8966c).fillRect(2, 12, 60, 3);
-      g.fillStyle(0x7a5e40);
-      for (let y = 20; y < 64; y += 7) for (let x = (y % 14 ? 4 : 10); x < 60; x += 14) g.fillRect(x, y, 8, 1);
-      g.fillStyle(0x6a4a2a).fillRect(0, 6, 64, 6); g.fillStyle(0x8a6a3a).fillRect(0, 6, 64, 2);
-      g.fillStyle(0x1a100a).fillCircle(48, 4, 9); g.fillStyle(0xd8c8a0).fillCircle(48, 4, 7);
-      g.fillStyle(0x1a100a).fillRect(22, 34, 20, 30); g.fillCircle(32, 34, 10);
-      g.fillStyle(0x3a2414).fillRect(24, 36, 16, 28); g.fillCircle(32, 35, 8);
-      g.fillStyle(0xffc04a).fillRect(37, 50, 2, 2);
-      g.fillStyle(0x1a100a).fillRect(8, 24, 8, 10); g.fillStyle(0xffa040).fillRect(9, 25, 6, 8);
-      g.fillStyle(0x1a100a).fillRect(48, 24, 8, 10); g.fillStyle(0xffa040).fillRect(49, 25, 6, 8);
-      g.generateTexture("house", 64, 64); g.clear();
-      g.fillStyle(0x1a100a).fillRect(22, 34, 20, 30); g.fillCircle(32, 34, 10);
-      g.generateTexture("door_open", 64, 64); g.clear();
       // grace orb (bishop's divine projectile)
       g.fillStyle(0xfff2b0).fillCircle(5, 5, 5); g.fillStyle(0xffffff).fillCircle(5, 5, 3); g.fillStyle(0xe2b444).fillRect(4, 0, 2, 10).fillRect(0, 4, 10, 2);
       g.generateTexture("grace", 10, 10); g.clear();
+    }
+    // loot house: hand-drawn pixel art with two frames (h0 = closed door, h1 = open door)
+    if (!this.textures.exists("house")) {
+      const tex = this.textures.addCanvas("house", bakeHouse())!;
+      for (let f = 0; f < HOUSE_FRAMES; f++) tex.add(`h${f}`, 0, f * HOUSE_W, 0, HOUSE_W, HOUSE_H);
     }
     if (!this.textures.exists("merchant")) {
       const mc = bakeMerchant();
@@ -982,9 +973,9 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.textures.exists(key)) {
       const T = this.level.skyline;
-      // far layer: dark simple silhouettes
+      // far layer: simple hazy silhouettes (a lighter, warmer tone than the near buildings so they read as distant)
       {
-        const col = 0x140c0c;
+        const col = 0x3a2228;
         const r = (n: number) => { let x = Math.sin(n * 91.7 + 13) * 43758.5; return x - Math.floor(x); };
         g.clear(); g.fillStyle(col);
         const base = 236;
@@ -1016,13 +1007,14 @@ export class GameScene extends Phaser.Scene {
       if (!this.textures.exists(`${key}_0`)) this.textures.addCanvas(`${key}_0`, bakeNearSkyline(T, H));
     }
     g.destroy();
-    this.skyline = [0, 1].map((l) => this.add.tileSprite(0, 0, W, H, `${key}_${l}`).setOrigin(0).setScrollFactor(0).setDepth(-9 + l).setAlpha(l ? 0.95 : 1));
+    // detailed buildings (l = 0) in front, hazy silhouettes (l = 1) behind them
+    this.skyline = [0, 1].map((l) => this.add.tileSprite(0, 0, W, H, `${key}_${l}`).setOrigin(0).setScrollFactor(0).setDepth(-8 - l).setAlpha(l ? 0.85 : 1));
   }
 
   buildWorld() {
     this.plats = this.level.platforms.map((p) => ({ ...p }));
     for (const hx of this.level.houses) {
-      this.houses.push({ x: hx, used: false, img: this.add.image(hx, GROUND, "house").setOrigin(0.5, 1).setDepth(-4) });
+      this.houses.push({ x: hx, used: false, img: this.add.image(hx, GROUND, "house", "h0").setOrigin(0.5, 1).setDepth(-4) });
     }
     if (this.level.merchant != null) {
       this.merchantX = this.level.merchant;
@@ -1112,7 +1104,7 @@ export class GameScene extends Phaser.Scene {
         prompt = "▲ E: ENTRAR";
         if (this.pressed("interact")) {
           h.used = true;
-          this.add.image(h.x, GROUND, "door_open").setOrigin(0.5, 1).setDepth(-3);
+          h.img.setFrame("h1");
           const gold = 8 + Math.floor(Math.random() * 10);
           this.dropCoins(h.x, GROUND - 20, gold);
           const roll = Math.random();
