@@ -73,6 +73,18 @@ const STATS: Record<EnemyKind | "boss", Stats> = {
 const DEFS: Record<string, CharacterDef> = Object.fromEntries(ALL_CHARACTERS.map((d) => [d.key, d]));
 const KIND_DEF: Record<EnemyKind, string> = { soldier: "soldier", archer: "archer", templar: "templar", heavy: "heavy", order: "order", paladin: "paladin", bishop: "bishop" };
 
+/** Boss tuning (Carrasco and Grand Master): edit these numbers to rebalance the fights. */
+const BOSS = {
+  bodyHalfWidth: 22,   // half-width of the boss's body: touching it hurts
+  bodyDamage: 0.5,     // contact damage = boss damage x this
+  bodyKnock: 260,      // how hard the player is shoved out
+  bodyCooldown: 0.9,   // seconds between contact hits
+  restScale: 0.55,     // multiplies every pause between attacks (lower = more aggressive)
+  comboChance: 0.45,   // chance to chain straight into another attack
+  rageComboBonus: 0.2, // extra chance in the second phase
+  comboRange: 130,     // only chains when the player is this close
+};
+
 interface Fighter {
   kind: EnemyKind | "boss" | "player";
   def: CharacterDef;
@@ -91,6 +103,8 @@ interface Fighter {
   blessingHp?: number;
   blessingTime?: number;
   blessingAura?: Phaser.GameObjects.Image;
+  bodyCd?: number;
+  chain?: number;
 }
 
 interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy?: number; track?: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace" | "fire" | "groundFire"; life: number; owner: "enemy" | "player" }
@@ -1196,6 +1210,32 @@ export class GameScene extends Phaser.Scene {
     this.projs.push({ spr, x, y: GROUND - 7, vx: dir * speed, w: 12, h: 14, dmg: 16, kind: "wave", life: 2.4, owner: "enemy" });
   }
 
+  /** Standing inside the boss is no longer safe: touching his body hurts and shoves you out. */
+  bodyContact(b: Fighter) {
+    const p = this.player;
+    if (p.dead || this.ended || (b.bodyCd ?? 0) > 0) return;
+    const body = { x1: b.x - BOSS.bodyHalfWidth, x2: b.x + BOSS.bodyHalfWidth, y1: b.y - b.st.h, y2: b.y };
+    if (!this.overlap(body, this.hurtbox(p))) return;
+    b.bodyCd = BOSS.bodyCooldown;
+    this.damagePlayer(b.st.dmg * BOSS.bodyDamage, b.x, BOSS.bodyKnock);
+  }
+
+  /** End of an attack: sometimes chain straight into another one, otherwise rest (a shorter pause than before). */
+  finishAttack(b: Fighter, name: string, rage: boolean, rest: number) {
+    const p = this.player;
+    const next = name === "slam" ? "sweep" : name === "sweep" ? "slam" : name === "thrust" ? "thrust" : null;
+    const near = !p.dead && Math.abs(p.x - b.x) < BOSS.comboRange;
+    if (next && near && (b.chain ?? 0) < (rage ? 2 : 1) && Math.random() < BOSS.comboChance + (rage ? BOSS.rageComboBonus : 0)) {
+      b.chain = (b.chain ?? 0) + 1;
+      b.state = next; b.hitSet.clear(); b.fired = false; b.vx = 0;
+      b.face = p.x > b.x ? 1 : -1;
+      this.play(b, next, true);
+      return;
+    }
+    b.chain = 0;
+    b.state = "free"; b.cd = rest * BOSS.restScale;
+  }
+
   updateBoss(b: Fighter, dt: number) {
     const p = this.player;
     if (b.dead) { b.vx *= 0.95; this.step(b, dt); this.sync(b); return; }
@@ -1203,6 +1243,9 @@ export class GameScene extends Phaser.Scene {
     const gm = this.isGrandMaster(b);
     const dx = p.x - b.x, dist = Math.abs(dx);
     b.cd -= dt;
+    // his body is solid: touching it hurts (not while he is stunned, so that window stays a reward)
+    b.bodyCd = Math.max(0, (b.bodyCd ?? 0) - dt);
+    if (b.state !== "intro" && b.state !== "roar" && b.state !== "stun" && b.state !== "leap") this.bodyContact(b);
     if (!rage && b.hp < b.max / 2 && b.state === "free") {
       b.state = "roar"; b.t = 1.4; b.vx = 0; this.play(b, "roar", true); this.sfx.roar();
       this.cameras.main.shake(900, 0.01);
@@ -1237,7 +1280,7 @@ export class GameScene extends Phaser.Scene {
             if (dist < 100) next = r < 0.5 ? "sweep" : "slam";
             else next = r < 0.4 ? "charge" : r < 0.75 ? "leap" : "slam";
           }
-          b.state = next; b.hitSet.clear(); b.fired = false; b.vx = 0;
+          b.state = next; b.hitSet.clear(); b.fired = false; b.vx = 0; b.chain = 0;
           if (next === "charge") { b.state = "windup"; b.t = 0.5; this.play(b, "roar", true); b.spr.setTint(0xff8a6a); }
           else if (next === "leap") {
             b.vy = -440; const tFlight = (2 * 440) / GRAV;
@@ -1251,16 +1294,17 @@ export class GameScene extends Phaser.Scene {
       }
       case "thrust": {
         const fi = this.frame(b);
+        if (fi < 2) b.face = dx > 0 ? 1 : -1; // keeps tracking you while he coils; locks in when the blade flashes forward
         if (fi === 2 && !b.fired) { b.fired = true; this.sfx.heavySwing(); b.vx = b.face * 180; }
         if (fi >= 2 && fi <= 3 && !b.hitSet.has(p)) {
           if (this.overlap(this.box(b, 70, 90, 60), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg, b.x, 260); }
         }
-        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 0.7 : 1.1) + Math.random() * 0.5; }
+        if (this.done(b)) this.finishAttack(b, "thrust", rage, (rage ? 0.7 : 1.1) + Math.random() * 0.5);
         break;
       }
       case "guard":
         b.t -= dt; b.vx = 0; b.face = dx > 0 ? 1 : -1;
-        if (b.t <= 0) { b.state = "free"; b.cd = 0.7 + Math.random() * 0.4; }
+        if (b.t <= 0) { b.state = "free"; b.cd = (0.7 + Math.random() * 0.4) * BOSS.restScale; }
         break;
       case "counter": {
         const fi = this.frame(b);
@@ -1268,17 +1312,18 @@ export class GameScene extends Phaser.Scene {
           if (fi === 1 && !b.fired) { b.fired = true; this.sfx.heavySwing(); }
           if (this.overlap(this.box(b, 55, 90, 100), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg * 1.3, b.x, 300); }
         }
-        if (this.done(b)) { b.state = "free"; b.cd = 1 + Math.random() * 0.5; }
+        if (this.done(b)) { b.state = "free"; b.cd = (1 + Math.random() * 0.5) * BOSS.restScale; }
         break;
       }
       case "pillars": {
         const fi = this.frame(b);
         if (fi >= 2 && !b.fired) { b.fired = true; this.summonPillars(b); }
-        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 1.2 : 1.8) + Math.random() * 0.6; }
+        if (this.done(b)) { b.state = "free"; b.cd = ((rage ? 1.2 : 1.8) + Math.random() * 0.6) * BOSS.restScale; }
         break;
       }
       case "slam": {
         const fi = this.frame(b);
+        if (fi < 3) b.face = dx > 0 ? 1 : -1; // keeps tracking you while the weapon is raised; locks in as it comes down
         if (fi >= 4 && !b.fired) {
           b.fired = true;
           this.sfx.slam(); this.cameras.main.shake(300, 0.014); this.dust.explode(24, b.x + b.face * 60, GROUND);
@@ -1286,16 +1331,17 @@ export class GameScene extends Phaser.Scene {
           this.shockwave(b.x + b.face * 60, b.face, 170 * spd);
           if (rage) this.shockwave(b.x - b.face * 30, (-b.face) as 1 | -1, 170 * spd);
         }
-        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 0.9 : 1.5) + Math.random() * 0.6; }
+        if (this.done(b)) this.finishAttack(b, "slam", rage, (rage ? 0.9 : 1.5) + Math.random() * 0.6);
         break;
       }
       case "sweep": {
         const fi = this.frame(b);
+        if (fi < 2) b.face = dx > 0 ? 1 : -1; // keeps tracking you through the wind-up
         if (fi >= 2 && fi <= 3 && !b.hitSet.has(p)) {
           if (fi === 2 && !b.fired) { b.fired = true; this.sfx.heavySwing(); }
           if (this.overlap(this.box(b, 50, 110, 70), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg, b.x, 240); }
         }
-        if (this.done(b)) { b.state = "free"; b.cd = (rage ? 0.8 : 1.3) + Math.random() * 0.6; }
+        if (this.done(b)) this.finishAttack(b, "sweep", rage, (rage ? 0.8 : 1.3) + Math.random() * 0.6);
         break;
       }
       case "windup":
@@ -1310,7 +1356,7 @@ export class GameScene extends Phaser.Scene {
         if (b.x <= a + b.st.w / 2 + 2 || b.x >= z - b.st.w / 2 - 2) {
           this.sfx.slam(); this.cameras.main.shake(350, 0.016);
           b.state = "stun"; b.t = rage ? 0.9 : 1.6; b.vx = -b.face * 60; this.play(b, "hurt", true);
-        } else if (b.t <= 0) { b.state = "free"; b.cd = 1; }
+        } else if (b.t <= 0) { b.state = "free"; b.cd = 1 * BOSS.restScale; }
         break;
       }
       case "leap":
