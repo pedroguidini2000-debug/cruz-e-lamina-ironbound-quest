@@ -18,6 +18,39 @@ const KEYMAP: Record<string, string> = {
   ArrowUp: "jump", KeyW: "jump", Space: "jump", KeyJ: "atk", KeyK: "heavy",
   KeyL: "dash", ShiftLeft: "dash", ArrowDown: "block", KeyS: "block", KeyE: "interact", KeyQ: "potion",
 };
+
+/**
+ * Touch controls and phone layout.
+ * - The buttons show on any touch device (coarse pointer / no hover), in portrait AND landscape. They used to hide
+ *   at 768px wide or more, which is exactly what a phone turned sideways measures.
+ * - In landscape they get smaller and semi-transparent so the game stays visible, and light up while pressed.
+ * - Safe-area insets keep everything clear of notches and rounded corners.
+ */
+const TOUCH_CSS = `
+html, body { overscroll-behavior: none; }
+.touch-left-top, .touch-left-bottom, .touch-right { position: absolute; display: none; gap: 8px; z-index: 5; }
+.touch-left-top { left: max(12px, env(safe-area-inset-left)); bottom: 84px; }
+.touch-left-bottom { left: max(12px, env(safe-area-inset-left)); bottom: 12px; }
+.touch-right { right: max(12px, env(safe-area-inset-right)); bottom: 12px; grid-template-columns: repeat(2, auto); }
+.portrait-hint { display: none; }
+@media (pointer: coarse), (hover: none) {
+  .touch-left-top, .touch-left-bottom { display: flex; }
+  .touch-right { display: grid; }
+}
+@media (pointer: coarse) and (orientation: portrait), (hover: none) and (orientation: portrait) {
+  .portrait-hint { display: block; }
+}
+@media (pointer: coarse) and (orientation: landscape), (hover: none) and (orientation: landscape) {
+  .pad { width: 50px !important; height: 50px !important; opacity: 0.5; font-size: 9px !important; }
+  .touch-left-top { bottom: 66px; gap: 6px; }
+  .touch-left-bottom, .touch-right { bottom: 10px; gap: 6px; }
+  .hud-root { padding: 6px max(10px, env(safe-area-inset-left)) !important; }
+  .hud-portrait { width: 40px !important; height: 40px !important; }
+  .hud-bars { width: 150px !important; }
+}
+.pad:active { opacity: 0.95 !important; background-color: hsl(var(--primary) / 0.45); }
+`;
+
 export default function Game() {
   const host = useRef<HTMLDivElement>(null);
   const game = useRef<Phaser.Game | null>(null);
@@ -30,6 +63,7 @@ export default function Game() {
   const [paused, setPaused] = useState(false);
   const [hud, setHud] = useState<Hud | null>(null);
   const inputRef = useRef<Record<string, boolean> | null>(null);
+  const fsTried = useRef(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [shopItems, setShopItems] = useState<ShopItem[]>([]);
   const [toastMsg, setToastMsg] = useState<{ m: string; k: number } | null>(null);
@@ -156,6 +190,24 @@ export default function Game() {
     });
   };
 
+  /** Full screen + landscape lock. Needs a tap; unsupported browsers (e.g. iPhone) simply ignore it. */
+  const goFullscreen = async (toggle: boolean) => {
+    try {
+      const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+      if (document.fullscreenElement) { if (toggle) await document.exitFullscreen(); return; }
+      if (el.requestFullscreen) await el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+      const orientation = screen.orientation as ScreenOrientation & { lock?: (o: "landscape") => Promise<void> };
+      await orientation?.lock?.("landscape");
+    } catch { /* fullscreen or orientation lock not available here */ }
+  };
+  /** On touch devices, the first "Lutar" tap also asks for full screen (once per visit, so it never nags). */
+  const autoFullscreen = () => {
+    if (fsTried.current || !window.matchMedia("(pointer: coarse)").matches) return;
+    fsTried.current = true;
+    void goFullscreen(false);
+  };
+
   const start = (i: number) => {
     sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic();
     patchActiveSlot({ level: i, lastPlayed: new Date().toISOString() });
@@ -175,22 +227,26 @@ export default function Game() {
   });
 
   return (
-    <div className="relative h-screen w-full overflow-hidden bg-background text-foreground select-none">
+    <div className="fixed inset-0 overflow-hidden bg-background text-foreground select-none">
       {screen === "play" && (
         <>
           <div ref={host} className="absolute inset-0 [&_canvas]:[image-rendering:pixelated]" />
           {hud && (
-            <div className="pointer-events-none absolute left-0 right-0 top-0 flex items-start gap-3 p-3">
-              <img src={portrait} alt="Malik" className="h-14 w-14 border-2 border-primary object-cover [image-rendering:pixelated]" />
-              <div className="w-48 space-y-1 sm:w-64">
+            <div className="hud-root pointer-events-none absolute left-0 right-0 top-0 flex items-start gap-3 p-3">
+              <img src={portrait} alt="Malik" className="hud-portrait h-14 w-14 border-2 border-primary object-cover [image-rendering:pixelated]" />
+              <div className="hud-bars w-48 space-y-1 sm:w-64">
                 <Bar v={hud.hp / hud.maxHp} cls="bg-destructive" />
                 <Bar v={hud.en / 100} cls="bg-accent" />
                 <div className="font-pixel text-xs text-primary">{hud.wave}{hud.combo > 1 && ` · COMBO x${hud.combo}`}</div>
                 <div className="font-pixel text-[10px] text-accent">🪙 {hud.coins} · 🧪 {hud.potions} <span className="text-muted-foreground">(Q)</span></div>
               </div>
-              <button className="pointer-events-auto ml-auto border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={togglePause}>II</button>
+              <div className="pointer-events-auto ml-auto flex gap-2">
+                <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={() => void goFullscreen(true)} aria-label="Tela cheia">⛶</button>
+                <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={togglePause}>II</button>
+              </div>
             </div>
           )}
+          <div className="portrait-hint pointer-events-none absolute left-1/2 top-1/4 -translate-x-1/2 text-center font-pixel text-[10px] text-primary/70">↻ GIRE O CELULAR PARA JOGAR DEITADO</div>
           {hud?.boss && (
             <div className="pointer-events-none absolute bottom-24 left-1/2 w-[80%] max-w-xl -translate-x-1/2 sm:bottom-6">
               <div className="mb-1 text-center font-pixel text-xs text-primary">{level.bossName ?? "O CARRASCO DE FERRO"}</div>
@@ -203,11 +259,11 @@ export default function Game() {
           {toastMsg && (
             <div key={toastMsg.k} className="pointer-events-none absolute left-1/2 top-36 -translate-x-1/2 font-pixel text-sm text-primary [text-shadow:2px_2px_0_hsl(var(--background))]" style={{ animation: "fx-in .3s both" }}>{toastMsg.m}</div>
           )}
-          <div className="absolute bottom-20 left-3 flex gap-2 md:hidden"><Pad {...touch("interact")}>ENT</Pad><Pad {...touch("potion")}>POÇ</Pad></div>
-          <div className="absolute bottom-3 left-3 flex gap-2 md:hidden">
+          <div className="touch-left-top"><Pad {...touch("interact")}>ENT</Pad><Pad {...touch("potion")}>POÇ</Pad></div>
+          <div className="touch-left-bottom">
             <Pad {...touch("left")}>◀</Pad><Pad {...touch("block")}>▼</Pad><Pad {...touch("right")}>▶</Pad>
           </div>
-          <div className="absolute bottom-3 right-3 grid grid-cols-2 gap-2 md:hidden">
+          <div className="touch-right">
             <Pad {...touch("dash")}>ESQ</Pad><Pad {...touch("jump")}>PUL</Pad>
             <Pad {...touch("heavy")}>FOR</Pad><Pad {...touch("atk")}>ATK</Pad>
           </div>
@@ -236,6 +292,7 @@ export default function Game() {
       )}
 
       <style>{FX_CSS}</style>
+      <style>{TOUCH_CSS}</style>
       {screen === "splash" && <Splash onDone={() => setScreen("title")} />}
       {screen === "title" && <TitleMenu bg={bgCity} hasSave={slots.some(Boolean)} onNewGame={() => { setSlotMode("new"); setScreen("slots"); }} onContinue={() => { setSlotMode("continue"); setSlots(readSlots()); setScreen("slots"); }} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} onHistory={() => setScreen("history")} />}
       {screen === "slots" && <SlotSelect slots={readSlots()} mode={slotMode} onSelect={selectSlot} onDelete={(id) => { deleteSlot(id); if (activeSlot === id) { activeSlotRef.current = null; setActiveSlot(null); } refreshSlots(); }} onBack={() => { refreshSlots(); setScreen("title"); }} />}
@@ -251,7 +308,7 @@ export default function Game() {
           <p className="font-pixel text-xs text-muted-foreground">{level.subtitle}</p>
           <h2 className="text-center font-pixel text-2xl text-primary sm:text-4xl">{level.name}</h2>
           <p className="max-w-lg text-center text-sm">{level.intro}</p>
-          <Btn onClick={() => setScreen("play")}>Lutar</Btn>
+          <Btn onClick={() => { autoFullscreen(); setScreen("play"); }}>Lutar</Btn>
         </Overlay>
       )}
 
@@ -300,5 +357,5 @@ function Btn(p: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} className="min-w-64 border-2 border-primary bg-card px-5 py-2 font-pixel text-xs text-foreground transition hover:bg-primary hover:text-primary-foreground disabled:opacity-40 disabled:hover:bg-card disabled:hover:text-foreground" />;
 }
 function Pad(p: React.HTMLAttributes<HTMLButtonElement>) {
-  return <button {...p} className="h-14 w-14 touch-none rounded-full border-2 border-primary bg-card/70 font-pixel text-[10px]" />;
+  return <button {...p} className="pad h-14 w-14 touch-none rounded-full border-2 border-primary bg-card/70 font-pixel text-[10px]" />;
 }
