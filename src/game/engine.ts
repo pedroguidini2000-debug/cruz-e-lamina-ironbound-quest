@@ -85,6 +85,13 @@ const BOSS = {
   comboRange: 130,     // only chains when the player is this close
 };
 
+/** Controller feel: small forgiveness windows (seconds) that make the controls feel responsive. */
+const FEEL = {
+  coyote: 0.1,        // you can still jump this long after walking off a ledge
+  jumpBuffer: 0.12,   // a jump pressed this long before landing still counts
+  inputBuffer: 0.15,  // attack / heavy / dash pressed while busy (recovering, landing, hurt) still counts
+};
+
 interface Fighter {
   kind: EnemyKind | "boss" | "player";
   def: CharacterDef;
@@ -141,6 +148,7 @@ export class GameScene extends Phaser.Scene {
   energy = 50;
   combo = 0; comboT = 0;
   buffered = false;
+  coyoteT = 0; jumpBufT = 0; atkBufT = 0; heavyBufT = 0; dashBufT = 0;
   blockT = 0;
   moveT = 0;
   hudKey = "";
@@ -404,6 +412,12 @@ export class GameScene extends Phaser.Scene {
     const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const free = p.state === "free" || p.state === "land";
     this.energy = Math.min(100, this.energy + dt * 4);
+    // controller feel: a press just before you regain control still counts (buffers), and you can still jump a moment after leaving a ledge (coyote time)
+    this.jumpBufT = this.pressed("jump") ? FEEL.jumpBuffer : Math.max(0, this.jumpBufT - dt);
+    this.atkBufT = this.pressed("atk") ? FEEL.inputBuffer : Math.max(0, this.atkBufT - dt);
+    this.heavyBufT = this.pressed("heavy") ? FEEL.inputBuffer : Math.max(0, this.heavyBufT - dt);
+    this.dashBufT = this.pressed("dash") ? FEEL.inputBuffer : Math.max(0, this.dashBufT - dt);
+    this.coyoteT = p.onGround ? FEEL.coyote : Math.max(0, this.coyoteT - dt);
 
     if (p.dead) { p.vx *= 0.9; this.step(p, dt); this.sync(p); return; }
     if (this.ended) { p.vx = 0; this.step(p, dt); this.sync(p); return; }
@@ -416,14 +430,18 @@ export class GameScene extends Phaser.Scene {
         this.startClimb(ladder); return;
       }
       if (p.onGround) {
-        if (this.pressed("atk")) return this.startAttack("atk1");
-        if (this.pressed("heavy") && this.energy >= 25) { this.energy -= 25; this.sfx.heavySwing(); return this.startAttack("heavy"); }
-        if (this.pressed("dash") && this.energy >= 10) return this.startDash();
+        if (this.atkBufT > 0) return this.startAttack("atk1");
+        if (this.heavyBufT > 0 && this.energy >= 25) { this.energy -= 25; this.sfx.heavySwing(); return this.startAttack("heavy"); }
+        if (this.dashBufT > 0 && this.energy >= 10) return this.startDash();
         if (input.block) { p.state = "block"; this.blockT = 0; p.vx = 0; this.play(p, "block"); this.sync(p); return; }
-        if (this.pressed("jump")) { p.vy = -340; p.onGround = false; this.sfx.jump(); this.dust.explode(5, p.x, p.y); }
       } else if (this.pressed("atk")) {
         return this.startAttack("air");
-      } else if (this.pressed("dash") && this.energy >= 10) return this.startDash();
+      } else if (this.dashBufT > 0 && this.energy >= 10) return this.startDash();
+      // jump: coyote time (just after leaving a ledge) + jump buffer (pressed just before landing)
+      if (this.jumpBufT > 0 && this.coyoteT > 0 && p.vy >= 0) {
+        p.vy = -340; p.onGround = false; this.jumpBufT = 0; this.coyoteT = 0;
+        this.sfx.jump(); this.dust.explode(5, p.x, p.y);
+      }
 
       if (move) { p.face = move > 0 ? 1 : -1; this.moveT += dt; } else this.moveT = 0;
       const running = this.moveT > 0.35;
@@ -492,6 +510,7 @@ export class GameScene extends Phaser.Scene {
   startAttack(name: string) {
     const p = this.player;
     p.state = name; p.hitSet.clear(); this.buffered = false;
+    this.atkBufT = 0; this.heavyBufT = 0; // the buffered press has been used
     this.play(p, name, true);
     if (name !== "heavy") this.sfx.swing();
     const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -501,6 +520,7 @@ export class GameScene extends Phaser.Scene {
   startDash() {
     const p = this.player;
     this.energy -= 10;
+    this.dashBufT = 0;
     const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (move) p.face = move > 0 ? 1 : -1;
     p.state = "dash"; p.t = 0.22; p.vx = p.face * 320; p.inv = 0.3;
