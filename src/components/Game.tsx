@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type Phaser from "phaser";
 import { LEVELS } from "@/game/levels";
 import { sound } from "@/game/audio";
+import { attachAtmosphere } from "@/game/art/atmosphere";
 import bgCity from "@/assets/bg-city.jpg";
 import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, SlotSelect, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
 import portrait from "@/assets/malik-portrait.jpg";
@@ -146,6 +147,8 @@ export default function Game() {
         toast: (m) => setToastMsg({ m, k: Date.now() }),
         progress: (progress: GameProgress) => patchActiveSlot({ progress, lastPlayed: new Date().toISOString() }),
       }, sound, activeSlotRef.current ? readSlot(activeSlotRef.current)?.progress ?? { ...DEFAULT_PROGRESS } : { ...DEFAULT_PROGRESS });
+      // mist, torches, ash and vignette: plugs into the running scene without touching the engine
+      if (game.current) attachAtmosphere(game.current, { theme: selectedLevel.skyline, length: selectedLevel.length, boss: !!selectedLevel.boss, W: 480, H: 270, ground: 236 });
     });
     return () => { alive = false; stop(); };
   }, [screen, lvl]);
