@@ -103,7 +103,7 @@ export default function Game() {
     setLvl(save.level);
   };
   const selectSlot = (id: SlotId) => {
-    sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic();
+    sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx);
     if (slotMode === "new") {
       const save = writeSlot(createSlot(id));
       activateSlot(save);

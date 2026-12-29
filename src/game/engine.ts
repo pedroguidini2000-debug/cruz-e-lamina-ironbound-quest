@@ -256,7 +256,6 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0).setDepth(50).setVisible(false);
     this.tweens.add({ targets: this.goArrow, x: W - 52, yoyo: true, repeat: -1, duration: 400 });
 
-    this.sfx.intensity = 0;
     this.pushHud();
   }
 
@@ -901,7 +900,7 @@ export class GameScene extends Phaser.Scene {
     const L = this.level.length;
     const alive = this.enemies.some((e) => !e.dead);
     if (this.arena && !alive && !this.boss) {
-      this.arena = null; this.sfx.intensity = 0;
+      this.arena = null;
       this.cameras.main.setBounds(0, 0, L, H);
     }
     if (!this.arena && this.waveIdx < this.level.waves.length && p.x >= this.level.waves[this.waveIdx]!.at) {
@@ -909,7 +908,6 @@ export class GameScene extends Phaser.Scene {
       const left = this.cameras.main.scrollX;
       this.arena = [left, left + W];
       this.cameras.main.setBounds(left, 0, W, H);
-      this.sfx.intensity = 1;
       w.enemies.forEach((k, i) => {
         const side = i % 2 === 0 || left < 40 ? 1 : -1;
         const x = side > 0 ? left + W + 20 + i * 24 : left - 20 - i * 24;
@@ -1167,7 +1165,7 @@ export class GameScene extends Phaser.Scene {
     b.y = -40; b.vy = 0;
     this.enemies.push(b);
     this.boss = b;
-    this.sfx.intensity = 2;
+    this.sfx.startMusic("boss");
   }
 
   isGrandMaster(b: Fighter) { return b.def === GRANDMASTER || b.def === GRANDMASTER_BLESSED; }
@@ -1211,6 +1209,7 @@ export class GameScene extends Phaser.Scene {
 
   bossDefeated(b: Fighter) {
     this.ended = true;
+    this.sfx.startMusic("game");
     this.time.timeScale = 0.4;
     this.tweens.timeScale = 0.4;
     this.cameras.main.flash(400, 255, 240, 200);

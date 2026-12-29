@@ -1,17 +1,19 @@
-import { CINEMATIC_SCORES, dialogueFrequency, type MusicMood } from "./cinematic-score";
+import { dialogueFrequency, type MusicMood } from "./cinematic-score";
+import { MUSIC_TRACKS } from "./music-tracks";
 
-/** Tiny WebAudio synth: combat and separate prologue compositions. */
+/** Seconds that one soundtrack takes to hand over to the next. */
+const CROSSFADE = 2.5;
+/** Music level with the options slider at 100%: kept low so it sits under the effects. */
+const MUSIC_LEVEL = 0.3;
+
+/** WebAudio: synthesized effects plus the recorded soundtrack. */
 export class Sound {
   ctx: AudioContext | null = null;
   master: GainNode | null = null;
   musicGain: GainNode | null = null;
-  musicTimer: number | null = null;
   muted = false;
-  private step = 0;
-  private nextT = 0;
-  private musicMode: MusicMood = "game";
-  private musicSources = new Set<AudioScheduledSourceNode>();
-  intensity = 0;
+  private current: MusicMood | null = null;
+  private tracks = new Map<MusicMood, { el: HTMLAudioElement; gain: GainNode; pauseTimer: number | undefined }>();
 
   init() {
     if (this.ctx) return;
@@ -21,11 +23,12 @@ export class Sound {
     this.master.gain.value = 0.5 * this.sfxVol;
     this.master.connect(this.ctx.destination);
     this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = 0.35 * this.musicVol;
+    this.musicGain.gain.value = MUSIC_LEVEL * this.musicVol;
     this.musicGain.connect(this.ctx.destination);
+    this.loadTracks();
   }
 
-  setMusic(v: number) { this.musicVol = v; if (this.musicGain) this.musicGain.gain.value = 0.35 * v; }
+  setMusic(v: number) { this.musicVol = v; if (this.musicGain) this.musicGain.gain.value = MUSIC_LEVEL * v; }
   setSfx(v: number) { this.sfxVol = v; if (this.master) this.master.gain.value = 0.5 * v; }
   musicVol = 1;
   sfxVol = 1;
@@ -35,7 +38,7 @@ export class Sound {
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.5 * this.sfxVol;
   }
 
-  private noise(dur: number, freq: number, q: number, vol: number, sweep = 1, dest?: AudioNode) {
+  private noise(dur: number, freq: number, q: number, vol: number, sweep = 1) {
     const c = this.ctx;
     if (!c || !this.master) return;
     const len = Math.floor(c.sampleRate * dur);
@@ -51,11 +54,11 @@ export class Sound {
     f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * sweep), c.currentTime + dur);
     const g = c.createGain();
     g.gain.value = vol;
-    src.connect(f).connect(g).connect(dest ?? this.master);
+    src.connect(f).connect(g).connect(this.master);
     src.start();
   }
 
-  private tone(freq: number, dur: number, type: OscillatorType, vol: number, slide = 1, when = 0, dest?: AudioNode) {
+  private tone(freq: number, dur: number, type: OscillatorType, vol: number, slide = 1, when = 0) {
     const c = this.ctx;
     if (!c || !this.master) return;
     const t = c.currentTime + when;
@@ -66,11 +69,7 @@ export class Sound {
     const g = c.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(dest ?? this.master);
-    if (dest === this.musicGain) {
-      this.musicSources.add(o);
-      o.onended = () => this.musicSources.delete(o);
-    }
+    o.connect(g).connect(this.master);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -94,55 +93,75 @@ export class Sound {
     this.tone(dialogueFrequency(portrait), .045, "triangle", .065, .72);
   }
 
+  /** Fades the current soundtrack out. */
   stopMusic() {
-    if (this.musicTimer !== null) window.clearInterval(this.musicTimer);
-    this.musicTimer = null;
-    for (const source of this.musicSources) { try { source.stop(); } catch {} }
-    this.musicSources.clear();
+    if (this.current) this.fadeOut(this.current, 1.2);
+    this.current = null;
   }
 
+  /** Crossfades to the soundtrack of this moment. Asking for the one already playing changes nothing. */
   startMusic(mode: MusicMood = "game") {
-    if (!this.ctx || (this.musicTimer !== null && this.musicMode === mode)) return;
-    this.stopMusic();
-    this.musicMode = mode;
-    this.step = 0;
-    this.nextT = this.ctx.currentTime + 0.1;
-    // D phrygian dominant
-    const scale = [146.8, 155.6, 185, 196, 220, 233.1, 261.6, 293.7];
-    const melody = [0, 1, 2, 1, 0, -1, 4, 3, 2, 1, 2, 3, 4, 5, 4, 2];
-    this.musicTimer = window.setInterval(() => {
-      const c = this.ctx;
-      const mg = this.musicGain;
-      if (!c || !mg) return;
-      while (this.nextT < c.currentTime + 0.3) {
-        const s = this.step % 16;
-        const when = this.nextT - c.currentTime;
-        if (mode !== "game") {
-          const score = CINEMATIC_SCORES[mode];
-          const note = score.notes[this.step % score.notes.length];
-          if (note !== undefined) {
-            this.tone(note, score.beat * 2.5, score.wave, score.gain, 1, when, mg);
-            if (this.step % 4 === 0) {
-              this.tone(score.bass, score.beat * 4, "sine", .18, 1, when, mg);
-              this.tone(note * 1.5, score.beat * 3, "sine", .04, 1, when, mg);
-            }
-          }
-          this.nextT += score.beat;
-          this.step++;
-          continue;
-        }
-        if (s % 4 === 0) this.tone(73.4, 0.5, "sine", 0.5, 0.6, when, mg); // dum
-        if (s % 4 === 2 || (this.intensity > 0 && s % 2 === 1)) this.tone(260, 0.08, "triangle", 0.12, 0.5, when, mg); // tek
-        if (s % 16 === 0) this.tone(73.4, 2.4, "sawtooth", 0.06, 1, when, mg); // drone
-        if (s % 2 === 0) {
-          const m = melody[(Math.floor(this.step / 2)) % 16];
-          const note = m !== undefined && m >= 0 ? scale[m] : undefined;
-          if (note !== undefined) this.tone(note * 2, 0.32, "square", 0.04, 1, when, mg);
-        }
-        this.nextT += this.intensity > 0 ? 0.13 : 0.17;
-        this.step++;
+    const c = this.ctx;
+    const next = this.tracks.get(mode);
+    if (!c || !next) return;
+    if (c.state === "suspended") void c.resume();
+    if (this.current === mode) {
+      if (next.el.paused) this.play(next.el);
+      return;
+    }
+    if (this.current) this.fadeOut(this.current, CROSSFADE);
+    this.current = mode;
+    window.clearTimeout(next.pauseTimer);
+    // The stage theme picks up where it left off; scenes and boss fights start from the beginning.
+    if (mode !== "game") next.el.currentTime = 0;
+    this.ramp(next.gain, MUSIC_TRACKS[mode].trim, CROSSFADE);
+    this.play(next.el);
+  }
+
+  private play(el: HTMLAudioElement) {
+    // A browser may refuse until the player touches the screen; the next scene change tries again.
+    void el.play()?.catch(() => {});
+  }
+
+  private ramp(gain: GainNode, to: number, seconds: number) {
+    const now = this.ctx!.currentTime;
+    const from = gain.gain.value;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(from, now);
+    gain.gain.linearRampToValueAtTime(to, now + seconds);
+  }
+
+  private fadeOut(mode: MusicMood, seconds: number) {
+    const track = this.tracks.get(mode);
+    if (!track) return;
+    this.ramp(track.gain, 0, seconds);
+    window.clearTimeout(track.pauseTimer);
+    track.pauseTimer = window.setTimeout(() => track.el.pause(), seconds * 1000 + 100);
+  }
+
+  /** Runs inside the first tap, which also unlocks every track for phones (iOS requires it). */
+  private loadTracks() {
+    for (const mode of Object.keys(MUSIC_TRACKS) as MusicMood[]) {
+      const el = new Audio(MUSIC_TRACKS[mode].url);
+      el.loop = true;
+      el.preload = "auto";
+      const gain = this.ctx!.createGain();
+      gain.gain.value = 0;
+      this.ctx!.createMediaElementSource(el).connect(gain).connect(this.musicGain!);
+      this.tracks.set(mode, { el, gain, pauseTimer: undefined });
+      void el.play()?.then(() => { if (this.current !== mode) el.pause(); }).catch(() => {});
+    }
+    // No music while the game is in a background tab or the phone is locked.
+    document.addEventListener("visibilitychange", () => {
+      const track = this.current ? this.tracks.get(this.current) : undefined;
+      if (document.hidden) {
+        for (const t of this.tracks.values()) t.el.pause();
+        void this.ctx?.suspend();
+      } else {
+        void this.ctx?.resume();
+        if (track) this.play(track.el);
       }
-    }, 100);
+    });
   }
 }
 
