@@ -151,6 +151,11 @@ export class Sound {
       this.tracks.set(mode, { el, gain, pauseTimer: undefined });
       void el.play()?.then(() => { if (this.current !== mode) el.pause(); }).catch(() => {});
     }
+    // If the browser refused to start the current track, the next tap starts it.
+    document.addEventListener("pointerdown", () => {
+      const track = this.current ? this.tracks.get(this.current) : undefined;
+      if (track?.el.paused) this.play(track.el);
+    });
     // No music while the game is in a background tab or the phone is locked.
     document.addEventListener("visibilitychange", () => {
       const track = this.current ? this.tracks.get(this.current) : undefined;

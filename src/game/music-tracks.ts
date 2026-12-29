@@ -2,7 +2,7 @@
  * Soundtrack files and where each one plays. "trim" evens out the loudness between the
  * recordings (they were mastered at slightly different levels).
  */
-import main from "../../trilhas sonoras/Trilha principal (2).mp3?url";
+import main from "../../trilhas sonoras/TrilhaPrincipal.mp3?url";
 import boss from "../../trilhas sonoras/Trilha dos bosses.mp3?url";
 import childhood from "../../trilhas sonoras/Lembanças Perdidas.mp3?url";
 import interrogation from "../../trilhas sonoras/Sombra do Oriente.mp3?url";
