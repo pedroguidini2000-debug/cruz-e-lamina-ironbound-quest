@@ -9,8 +9,9 @@ import portrait from "@/assets/malik-portrait.jpg";
 import { createSlot, DEFAULT_PROGRESS, deleteSlot, latestSlot, migrateLegacySlot, patchSlot, readSlot, readSlots, writeSlot, type GameProgress, type SaveSlot, type SlotId } from "@/game/saves";
 import { Cutscene } from "@/components/Cutscene";
 import { INTRO_SCENES } from "@/game/intro-scenes";
+import { Tutorial } from "@/components/Tutorial";
 
-type Screen = "history" | "splash" | "title" | "slots" | "options" | "credits" | "story" | "cinematic" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Screen = "history" | "splash" | "title" | "slots" | "options" | "credits" | "story" | "cinematic" | "tutorial" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
 type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; prompt: string };
 type ShopItem = { id: string; name: string; desc: string; price: number };
 
@@ -62,6 +63,7 @@ export default function Game() {
   const [lvl, setLvl] = useState(0);
   const [unlocked, setUnlocked] = useState(1);
   const [paused, setPaused] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [hud, setHud] = useState<Hud | null>(null);
   const inputRef = useRef<Record<string, boolean> | null>(null);
   const fsTried = useRef(false);
@@ -171,7 +173,7 @@ export default function Game() {
 
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
-      if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (shopOpen) closeShop(); else togglePause(); } return; }
+      if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (helpOpen) setHelpOpen(false); else if (shopOpen) closeShop(); else togglePause(); } return; }
       const k = KEYMAP[e.code];
       if (screen === "play" && k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
     };
@@ -200,7 +202,7 @@ export default function Game() {
       if (document.fullscreenElement) { if (toggle) await document.exitFullscreen(); return; }
       if (el.requestFullscreen) await el.requestFullscreen();
       else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
-      const orientation = screen.orientation as ScreenOrientation & { lock?: (o: "landscape") => Promise<void> };
+      const orientation = window.screen.orientation as ScreenOrientation & { lock?: (o: "landscape") => Promise<void> };
       await orientation?.lock?.("landscape");
     } catch { /* fullscreen or orientation lock not available here */ }
   };
@@ -218,7 +220,14 @@ export default function Game() {
   };
   const finishCinematic = () => {
     patchActiveSlot({ introCompleted: true, level: 0, lastPlayed: new Date().toISOString() });
-    setLvl(0); setPaused(false); setShopOpen(false); setHud(null); setScreen("play");
+    let seen = false;
+    try { seen = localStorage.getItem("ecee-tutorial") === "1"; } catch {}
+    setLvl(0); setPaused(false); setShopOpen(false); setHud(null); setScreen(seen ? "play" : "tutorial");
+  };
+  const finishTutorial = () => {
+    try { localStorage.setItem("ecee-tutorial", "1"); } catch {}
+    autoFullscreen();
+    setScreen("play");
   };
   const level = LEVELS[lvl] ?? LEVELS[0];
   if (!level) return null;
@@ -288,9 +297,11 @@ export default function Game() {
             <Overlay>
               <h2 className="font-pixel text-2xl text-primary">PAUSA</h2>
               <Btn onClick={togglePause}>Continuar</Btn>
+              <Btn onClick={() => setHelpOpen(true)}>Ver tutorial</Btn>
               <Btn onClick={() => { stop(); setPaused(false); setScreen("menu"); }}>Menu</Btn>
             </Overlay>
           )}
+          {helpOpen && <Tutorial onClose={() => setHelpOpen(false)} />}
         </>
       )}
 
@@ -304,6 +315,7 @@ export default function Game() {
       {screen === "credits" && <Credits onBack={() => setScreen("title")} />}
       {screen === "story" && <Story onDone={() => start(0)} />}
       {screen === "cinematic" && <Cutscene scenes={INTRO_SCENES} onDone={finishCinematic} />}
+      {screen === "tutorial" && <Tutorial onClose={finishTutorial} />}
       {screen === "menu" && <WorldMap unlocked={unlocked} onPick={start} onBack={() => setScreen("title")} onStory={() => setScreen("story")} />}
 
       {screen === "intro" && (
