@@ -1,5 +1,6 @@
 import { createFileRoute, ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import "@/game/art/malik-anims";
 
 const Game = lazy(() => import("@/components/Game"));
 
