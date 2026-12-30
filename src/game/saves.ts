@@ -1,4 +1,5 @@
 import { LEVELS } from "@/game/levels";
+import { DIFFICULTY_IDS, isDifficulty, type Difficulty } from "@/game/difficulty";
 
 export const SLOT_IDS = [1, 2, 3] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
@@ -15,6 +16,8 @@ export type SaveSlot = {
   completed: boolean;
   introCompleted: boolean;
   progress: GameProgress;
+  /** Chosen when the journey starts and never changed afterwards. */
+  difficulty: Difficulty;
 };
 
 export const DEFAULT_PROGRESS: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
@@ -22,11 +25,21 @@ const key = (id: SlotId) => `ecee-slot-${id}`;
 const finite = (value: unknown, fallback: number) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
-export function createSlot(id: SlotId, now = new Date()): SaveSlot {
+/** Journeys saved before the choice existed keep what the player had picked in the options. */
+function legacyDifficulty(storage: Storage): Difficulty {
+  try {
+    const index = (JSON.parse(storage.getItem("ecee-opts") ?? "{}") as { diff?: number }).diff;
+    return DIFFICULTY_IDS[index ?? 1] ?? "normal";
+  } catch {
+    return "normal";
+  }
+}
+
+export function createSlot(id: SlotId, now = new Date(), difficulty: Difficulty = "normal"): SaveSlot {
   const stamp = now.toISOString();
   return {
     version: 1, id, character: "Malik", createdAt: stamp, lastPlayed: stamp,
-    playSeconds: 0, unlocked: 1, level: 0, completed: false, introCompleted: false, progress: { ...DEFAULT_PROGRESS },
+    playSeconds: 0, unlocked: 1, level: 0, completed: false, introCompleted: false, progress: { ...DEFAULT_PROGRESS }, difficulty,
   };
 }
 
@@ -45,6 +58,7 @@ export function readSlot(id: SlotId, storage: Storage = localStorage): SaveSlot 
       unlocked: Math.round(clamp(finite(value.unlocked, 1), 1, LEVELS.length)),
       level: Math.round(clamp(finite(value.level, 0), 0, LEVELS.length - 1)),
       completed: value.completed === true,
+      difficulty: isDifficulty(value.difficulty) ? value.difficulty : legacyDifficulty(storage),
       introCompleted: value.introCompleted !== false,
       progress: {
         coins: Math.max(0, Math.round(finite(p.coins, 0))),
@@ -67,10 +81,10 @@ export function readSlots(storage: Storage = localStorage): (SaveSlot | null)[] 
   return SLOT_IDS.map((id) => readSlot(id, storage));
 }
 
-export function patchSlot(id: SlotId, patch: Partial<Omit<SaveSlot, "id" | "version">>, storage: Storage = localStorage) {
+export function patchSlot(id: SlotId, patch: Partial<Omit<SaveSlot, "id" | "version" | "difficulty">>, storage: Storage = localStorage) {
   const current = readSlot(id, storage);
   if (!current) return null;
-  return writeSlot({ ...current, ...patch, id, version: 1 }, storage);
+  return writeSlot({ ...current, ...patch, id, version: 1, difficulty: current.difficulty }, storage);
 }
 
 export function deleteSlot(id: SlotId, storage: Storage = localStorage) {
@@ -92,7 +106,7 @@ export function migrateLegacySlot(storage: Storage = localStorage, now = new Dat
   const legacyLevel = storage.getItem("ecee-save");
   const legacyProgress = storage.getItem("ecee-progress");
   if (!legacyLevel && !legacyProgress) return;
-  const save = createSlot(1, now);
+  const save = createSlot(1, now, legacyDifficulty(storage));
   save.introCompleted = true;
   save.unlocked = Math.round(clamp(finite(Number(legacyLevel), 1), 1, LEVELS.length));
   save.level = save.unlocked - 1;

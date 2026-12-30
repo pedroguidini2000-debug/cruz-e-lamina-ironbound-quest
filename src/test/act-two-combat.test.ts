@@ -14,7 +14,7 @@ function fixture(kind = "paladin") {
 }
 
 afterEach(() => {
-  vi.restoreAllMocks(); settings.difficulty = 1;
+  vi.restoreAllMocks(); settings.difficulty = "normal";
   for (const key of Object.keys(input) as (keyof typeof input)[]) input[key] = false;
 });
 
@@ -107,13 +107,13 @@ describe("Act II combat regressions", () => {
 
   it("drops exactly three vertical fires in distinct random lanes only on hard", () => {
     vi.spyOn(Math, "random").mockReturnValue(0.5);
-    for (const difficulty of [0.6, 1, 1.5]) {
+    for (const difficulty of ["easy", "normal", "hard"] as const) {
       settings.difficulty = difficulty;
       const scene = blessingFixture();
       scene.summonAngel();
       for (let i = 0; i < 60; i++) scene.updateBlessings(0.1);
-      expect(scene.projs).toHaveLength(difficulty === 1.5 ? 3 : 0);
-      if (difficulty === 1.5) {
+      expect(scene.projs).toHaveLength(difficulty === "hard" ? 3 : 0);
+      if (difficulty === "hard") {
         expect(new Set(scene.projs.map((pr) => pr.x)).size).toBe(3);
         expect(scene.projs.every((pr) => pr.vx === 0 && pr.vy === 180 && pr.kind === "fire")).toBe(true);
       }

@@ -1,6 +1,6 @@
 import type { GameProgress } from "./saves";
 
-export const settings = { difficulty: 1 };
+export const settings: { difficulty: Difficulty } = { difficulty: "normal" };
 /** Persistent progression: coins + merchant upgrades (saved in localStorage). */
 export const progress: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
 const PKEY = "ecee-progress";
@@ -23,6 +23,7 @@ import type { EnemyKind, LevelDef } from "./levels";
 import type { Sound } from "./audio";
 import { bakeAngel, bakeSiege, ANGEL_W, ANGEL_H, ANGEL_FRAMES } from "./art/blessings";
 import { steerGrace, GRACE_TRACK_SECONDS, ANGEL_COOLDOWN, ANGEL_FIRE_TIMES, ANGEL_SHIELD_HP, ANGEL_SHIELD_SECONDS, angelFireCount, healedHp } from "./grace";
+import { DIFFICULTY, type Difficulty } from "./difficulty";
 
 export const W = 480;
 export const H = 270;
@@ -259,7 +260,18 @@ export class GameScene extends Phaser.Scene {
     this.pushHud();
   }
 
-  makeFighter(kind: Fighter["kind"], def: CharacterDef, x: number, st: Stats): Fighter {
+  get rules() { return DIFFICULTY[settings.difficulty]; }
+  /** Pause between boss attacks: the base tuning adjusted by the difficulty. */
+  get bossRest() { return BOSS.restScale * this.rules.bossRest; }
+
+  makeFighter(kind: Fighter["kind"], def: CharacterDef, x: number, base: Stats): Fighter {
+    const rules = this.rules;
+    const st = kind === "player" ? base : {
+      ...base,
+      hp: Math.round(base.hp * (kind === "boss" ? rules.bossHp : rules.enemyHp)),
+      speed: base.speed * rules.speed,
+      cd: base.cd * rules.cooldown,
+    };
     const originY = (def.size - Math.ceil(3 * def.scale)) / def.size;
     const spr = this.add.sprite(x, GROUND, def.key).setOrigin(0.5, originY).setDepth(kind === "player" ? 12 : 10);
     const shadow = this.add.ellipse(x, GROUND, st.w * 1.8, 4, 0x000000, 0.35).setDepth(8);
@@ -556,7 +568,7 @@ export class GameScene extends Phaser.Scene {
       e.state = "counter"; e.hitSet.clear(); e.fired = false; this.play(e, "counter", true);
       return;
     }
-    if (e.st.shield && facingPlayer && !heavy && (e.state === "free" || e.state === "block") && Math.random() < 0.55) {
+    if (e.st.shield && facingPlayer && !heavy && (e.state === "free" || e.state === "block") && Math.random() < this.rules.block) {
       this.sfx.clang(); this.sparks.explode(10, hx, hy);
       e.state = "block"; e.t = 0.35; this.play(e, "block", true);
       e.vx = -e.face * 40;
@@ -594,7 +606,7 @@ export class GameScene extends Phaser.Scene {
     this.play(e, "death", true); this.sfx.death();
     if (e.kind === "boss") return this.bossDefeated(e);
     this.dropCoins(e.x, e.y - 16, e.st.armor ? 5 : 2 + Math.floor(Math.random() * 2));
-    if (Math.random() < 0.3) {
+    if (Math.random() < this.rules.healDrop) {
       const spr = this.add.image(e.x, e.y - 10, "orb").setDepth(11);
       this.orbs.push({ spr, x: e.x, y: e.y - 10, t: 0 });
     }
@@ -606,7 +618,7 @@ export class GameScene extends Phaser.Scene {
   freeze(ms: number) { this.hitstop = ms; this.anims.pauseAll(); }
 
   damagePlayer(dmg: number, fromX: number, knock = 120) {
-    dmg *= settings.difficulty;
+    dmg *= this.rules.damage;
     const p = this.player;
     if (p.dead || p.inv > 0 || this.ended) return;
     const facing = (fromX - p.x) * p.face > 0;
@@ -1244,7 +1256,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.player;
     const next = name === "slam" ? "sweep" : name === "sweep" ? "slam" : name === "thrust" ? "thrust" : null;
     const near = !p.dead && Math.abs(p.x - b.x) < BOSS.comboRange;
-    if (next && near && (b.chain ?? 0) < (rage ? 2 : 1) && Math.random() < BOSS.comboChance + (rage ? BOSS.rageComboBonus : 0)) {
+    if (next && near && (b.chain ?? 0) < (rage ? 2 : 1) && Math.random() < (BOSS.comboChance + (rage ? BOSS.rageComboBonus : 0)) * this.rules.bossCombo) {
       b.chain = (b.chain ?? 0) + 1;
       b.state = next; b.hitSet.clear(); b.fired = false; b.vx = 0;
       b.face = p.x > b.x ? 1 : -1;
@@ -1252,7 +1264,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     b.chain = 0;
-    b.state = "free"; b.cd = rest * BOSS.restScale;
+    b.state = "free"; b.cd = rest * this.bossRest;
   }
 
   updateBoss(b: Fighter, dt: number) {
@@ -1323,7 +1335,7 @@ export class GameScene extends Phaser.Scene {
       }
       case "guard":
         b.t -= dt; b.vx = 0; b.face = dx > 0 ? 1 : -1;
-        if (b.t <= 0) { b.state = "free"; b.cd = (0.7 + Math.random() * 0.4) * BOSS.restScale; }
+        if (b.t <= 0) { b.state = "free"; b.cd = (0.7 + Math.random() * 0.4) * this.bossRest; }
         break;
       case "counter": {
         const fi = this.frame(b);
@@ -1331,13 +1343,13 @@ export class GameScene extends Phaser.Scene {
           if (fi === 1 && !b.fired) { b.fired = true; this.sfx.heavySwing(); }
           if (this.overlap(this.box(b, 55, 90, 100), this.hurtbox(p))) { b.hitSet.add(p); this.damagePlayer(b.st.dmg * 1.3, b.x, 300); }
         }
-        if (this.done(b)) { b.state = "free"; b.cd = (1 + Math.random() * 0.5) * BOSS.restScale; }
+        if (this.done(b)) { b.state = "free"; b.cd = (1 + Math.random() * 0.5) * this.bossRest; }
         break;
       }
       case "pillars": {
         const fi = this.frame(b);
         if (fi >= 2 && !b.fired) { b.fired = true; this.summonPillars(b); }
-        if (this.done(b)) { b.state = "free"; b.cd = ((rage ? 1.2 : 1.8) + Math.random() * 0.6) * BOSS.restScale; }
+        if (this.done(b)) { b.state = "free"; b.cd = ((rage ? 1.2 : 1.8) + Math.random() * 0.6) * this.bossRest; }
         break;
       }
       case "slam": {
@@ -1374,8 +1386,8 @@ export class GameScene extends Phaser.Scene {
         const [a, z] = this.arena!;
         if (b.x <= a + b.st.w / 2 + 2 || b.x >= z - b.st.w / 2 - 2) {
           this.sfx.slam(); this.cameras.main.shake(350, 0.016);
-          b.state = "stun"; b.t = rage ? 0.9 : 1.6; b.vx = -b.face * 60; this.play(b, "hurt", true);
-        } else if (b.t <= 0) { b.state = "free"; b.cd = 1 * BOSS.restScale; }
+          b.state = "stun"; b.t = (rage ? 0.9 : 1.6) * this.rules.bossStun; b.vx = -b.face * 60; this.play(b, "hurt", true);
+        } else if (b.t <= 0) { b.state = "free"; b.cd = 1 * this.bossRest; }
         break;
       }
       case "leap":
@@ -1383,12 +1395,12 @@ export class GameScene extends Phaser.Scene {
           this.sfx.slam(); this.cameras.main.shake(350, 0.015); this.dust.explode(30, b.x, b.y);
           if (this.overlap(this.box(b, 0, 110, 50), this.hurtbox(p))) this.damagePlayer(b.st.dmg, b.x, 220);
           this.shockwave(b.x + 30, 1, 160 * spd); this.shockwave(b.x - 30, -1, 160 * spd);
-          b.state = "stun"; b.t = 0.6; b.vx = 0; this.play(b, "idle", true);
+          b.state = "stun"; b.t = 0.6 * this.rules.bossStun; b.vx = 0; this.play(b, "idle", true);
         }
         break;
       case "stun":
         b.t -= dt; b.vx *= 0.9;
-        if (b.t <= 0) { b.state = "free"; b.cd = 0.6 + Math.random() * 0.5; }
+        if (b.t <= 0) { b.state = "free"; b.cd = (0.6 + Math.random() * 0.5) * this.rules.bossRest; }
         break;
     }
     this.step(b, dt);

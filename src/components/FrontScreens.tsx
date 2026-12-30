@@ -10,6 +10,7 @@ import story3 from "@/assets/story-3.jpg";
 import bgArmy from "@/assets/bg-army.jpg";
 import portrait from "@/assets/malik-portrait.jpg";
 import { BookOpen, ChevronRight, Clock3, Coins, Play, RotateCcw, Settings2, Sparkles, Trash2 } from "lucide-react";
+import { DIFFICULTY } from "@/game/difficulty";
 import { formatPlayTime, progressPercent, type SaveSlot, type SlotId } from "@/game/saves";
 
 export const FX_CSS = `
@@ -85,7 +86,7 @@ export function TitleMenu({ bg, hasSave, onNewGame, onContinue, onOptions, onCre
         <nav className="mt-8 grid w-full max-w-sm gap-2" aria-label="Menu principal">
           <MenuItem icon={<Play />} label="NEW GAME" detail="INICIAR UMA NOVA JORNADA" onClick={onNewGame} />
           <MenuItem icon={<RotateCcw />} label="CONTINUE" detail={hasSave ? "RETOMAR SUA JORNADA" : "NENHUM JOGO SALVO"} onClick={onContinue} disabled={!hasSave} />
-          <MenuItem icon={<Settings2 />} label="SETTINGS" detail="ÁUDIO E DIFICULDADE" onClick={onOptions} />
+          <MenuItem icon={<Settings2 />} label="SETTINGS" detail="ÁUDIO" onClick={onOptions} />
           <MenuItem icon={<Sparkles />} label="CREDITS" detail="OGUIDA PRODUÇÕES" onClick={onCredits} />
         </nav>
         <button onClick={onHistory} className="mt-5 flex w-fit items-center gap-2 border-b border-transparent pb-1 font-pixel text-[9px] text-muted-foreground transition hover:border-primary hover:text-primary"><BookOpen className="h-3.5 w-3.5" /> HISTÓRIA DAS CRUZADAS</button>
@@ -128,7 +129,7 @@ export function SlotSelect({ slots, mode, onSelect, onDelete, onBack }: { slots:
                   <div className="flex items-center justify-between font-pixel text-[10px] text-primary"><span>SLOT 0{id}</span><span className="text-[7px] text-muted-foreground">{save ? "JORNADA ATIVA" : "JOGO VAZIO"}</span></div>
                   {save ? (
                     <>
-                      <div className="mt-5 flex items-center gap-4"><img src={portrait} alt="Retrato de Malik" className="h-16 w-16 border-2 border-primary object-cover [image-rendering:pixelated]" /><div><h3 className="font-pixel text-sm text-foreground">MALIK</h3><p className="mt-2 font-pixel text-[7px] text-accent">ATO {LEVELS[save.level]?.act ?? 1} · FASE {save.level + 1}</p></div></div>
+                      <div className="mt-5 flex items-center gap-4"><img src={portrait} alt="Retrato de Malik" className="h-16 w-16 border-2 border-primary object-cover [image-rendering:pixelated]" /><div><h3 className="font-pixel text-sm text-foreground">MALIK</h3><p className="mt-2 font-pixel text-[7px] text-accent">ATO {LEVELS[save.level]?.act ?? 1} · FASE {save.level + 1}</p><p className="mt-2 font-pixel text-[7px]" style={{ color: DIFFICULTY[save.difficulty].color }}>{DIFFICULTY[save.difficulty].label}</p></div></div>
                       <div className="mt-5"><div className="flex justify-between font-pixel text-[7px] text-muted-foreground"><span>PROGRESSO</span><span>{progressPercent(save)}%</span></div><div className="mt-2 h-2 border border-border bg-muted"><div className="h-full bg-primary" style={{ width: `${progressPercent(save)}%` }} /></div></div>
                       <dl className="mt-5 space-y-3 text-xs text-muted-foreground"><div className="flex items-center gap-2"><Clock3 className="h-3.5 w-3.5 text-primary" /><span>{formatPlayTime(save.playSeconds)}</span></div><div className="flex items-center gap-2"><Coins className="h-3.5 w-3.5 text-primary" /><span>{save.progress.coins} moedas · {save.progress.potions} poções</span></div><div><span className="block font-pixel text-[6px]">ÚLTIMA SESSÃO</span><span className="mt-1 block">{date(save.lastPlayed)}</span></div></dl>
                       <span className="mt-auto pt-5 font-pixel text-[8px] text-primary">{mode === "new" ? "INICIAR NOVO JOGO →" : "CONTINUAR →"}</span>
@@ -149,8 +150,7 @@ export function SlotSelect({ slots, mode, onSelect, onDelete, onBack }: { slots:
   );
 }
 
-export type Settings = { music: number; sfx: number; diff: number };
-export const DIFFS = [{ label: "FÁCIL", v: 0.6 }, { label: "NORMAL", v: 1 }, { label: "DIFÍCIL", v: 1.5 }];
+export type Settings = { music: number; sfx: number };
 
 function VolSlider({ label, v, onChange }: { label: string; v: number; onChange: (n: number) => void }) {
   return (
@@ -167,15 +167,6 @@ export function Options({ s, set, onBack }: { s: Settings; set: (s: Settings) =>
       <h2 className="font-pixel text-2xl text-primary">OPÇÕES</h2>
       <VolSlider label="MÚSICA" v={s.music} onChange={(n) => set({ ...s, music: n })} />
       <VolSlider label="EFEITOS" v={s.sfx} onChange={(n) => set({ ...s, sfx: n })} />
-      <div className="flex flex-col items-center gap-2">
-        <span className="font-pixel text-xs">DIFICULDADE</span>
-        <div className="flex gap-2">
-          {DIFFS.map((d, i) => (
-            <button key={d.label} onClick={() => set({ ...s, diff: i })}
-              className={`border-2 border-primary px-3 py-2 font-pixel text-[10px] ${s.diff === i ? "bg-primary text-primary-foreground" : "bg-card"}`}>{d.label}</button>
-          ))}
-        </div>
-      </div>
       <Btn onClick={onBack}>VOLTAR</Btn>
     </div>
   );

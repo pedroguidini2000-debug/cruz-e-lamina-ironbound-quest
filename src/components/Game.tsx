@@ -4,14 +4,16 @@ import { LEVELS } from "@/game/levels";
 import { sound } from "@/game/audio";
 import { attachAtmosphere } from "@/game/art/atmosphere";
 import bgCity from "@/assets/bg-city.jpg";
-import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, SlotSelect, FX_CSS, DIFFS, type Settings } from "@/components/FrontScreens";
+import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, SlotSelect, FX_CSS, type Settings } from "@/components/FrontScreens";
 import portrait from "@/assets/malik-portrait.jpg";
 import { createSlot, DEFAULT_PROGRESS, deleteSlot, latestSlot, migrateLegacySlot, patchSlot, readSlot, readSlots, writeSlot, type GameProgress, type SaveSlot, type SlotId } from "@/game/saves";
 import { Cutscene } from "@/components/Cutscene";
 import { INTRO_SCENES } from "@/game/intro-scenes";
+import { DifficultySelect } from "@/components/DifficultySelect";
+import type { Difficulty } from "@/game/difficulty";
 import { Tutorial } from "@/components/Tutorial";
 
-type Screen = "history" | "splash" | "title" | "slots" | "options" | "credits" | "story" | "cinematic" | "tutorial" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Screen = "history" | "splash" | "title" | "slots" | "difficulty" | "options" | "credits" | "story" | "cinematic" | "tutorial" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
 type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; prompt: string };
 type ShopItem = { id: string; name: string; desc: string; price: number };
 
@@ -73,6 +75,7 @@ export default function Game() {
   const [slots, setSlots] = useState<(SaveSlot | null)[]>([null, null, null]);
   const [activeSlot, setActiveSlot] = useState<SlotId | null>(null);
   const [slotMode, setSlotMode] = useState<"new" | "continue">("new");
+  const [newSlot, setNewSlot] = useState<SlotId | null>(null);
   const activeSlotRef = useRef<SlotId | null>(null);
   activeSlotRef.current = activeSlot;
   const sceneRef = useRef<{ buy(id: string): boolean } | null>(null);
@@ -85,14 +88,13 @@ export default function Game() {
     if (latest) setUnlocked(latest.unlocked);
     try { const o = JSON.parse(localStorage.getItem("ecee-opts") || "null"); if (o) setOpts(o); } catch {}
   }, []);
-  const [opts, setOpts] = useState<Settings>({ music: 1, sfx: 1, diff: 1 });
+  const [opts, setOpts] = useState<Settings>({ music: 1, sfx: 1 });
   useEffect(() => {
     sound.setMusic(opts.music); sound.setSfx(opts.sfx);
-    import("@/game/engine").then((m) => { m.settings.difficulty = DIFFS[opts.diff]?.v ?? 1; });
   }, [opts]);
   const saveOpts = (o: Settings) => { setOpts(o); localStorage.setItem("ecee-opts", JSON.stringify(o)); };
   const refreshSlots = () => setSlots(readSlots());
-  const patchActiveSlot = (patch: Partial<Omit<SaveSlot, "id" | "version">>) => {
+  const patchActiveSlot = (patch: Partial<Omit<SaveSlot, "id" | "version" | "difficulty">>) => {
     const id = activeSlotRef.current;
     if (!id) return;
     patchSlot(id, patch);
@@ -107,10 +109,9 @@ export default function Game() {
   const selectSlot = (id: SlotId) => {
     sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx);
     if (slotMode === "new") {
-      const save = writeSlot(createSlot(id));
-      activateSlot(save);
-      setLvl(0); setUnlocked(1); setPaused(false); setShopOpen(false); setHud(null);
-      setScreen("cinematic");
+      // Nothing is saved or erased until the difficulty is confirmed.
+      setNewSlot(id);
+      setScreen("difficulty");
       return;
     }
     const save = readSlot(id);
@@ -119,17 +120,25 @@ export default function Game() {
     setScreen(save.introCompleted ? "menu" : "cinematic");
   };
 
+  const startJourney = (difficulty: Difficulty) => {
+    if (!newSlot) return;
+    activateSlot(writeSlot(createSlot(newSlot, new Date(), difficulty)));
+    setLvl(0); setUnlocked(1); setPaused(false); setShopOpen(false); setHud(null);
+    setScreen("cinematic");
+  };
+
   const stop = () => { game.current?.destroy(true); game.current = null; refreshSlots(); };
 
   useEffect(() => {
     if (screen !== "play" || !host.current) return;
     let alive = true;
-    import("@/game/engine").then(({ createGame, input, SHOP }) => {
+    import("@/game/engine").then(({ createGame, input, SHOP, settings }) => {
       setShopItems(SHOP.map((i) => ({ ...i })));
       if (!alive || !host.current) return;
       inputRef.current = input as unknown as Record<string, boolean>;
       const selectedLevel = LEVELS[lvl];
       if (!selectedLevel) return;
+      settings.difficulty = (activeSlotRef.current ? readSlot(activeSlotRef.current)?.difficulty : undefined) ?? "normal";
       game.current = createGame(host.current, selectedLevel, {
         hud: (h) => setHud({ ...h, boss: h.boss ? { ...h.boss } : null }),
         complete: () => {
@@ -310,6 +319,7 @@ export default function Game() {
       {screen === "splash" && <Splash onDone={() => setScreen("title")} />}
       {screen === "title" && <TitleMenu bg={bgCity} hasSave={slots.some(Boolean)} onNewGame={() => { setSlotMode("new"); setScreen("slots"); }} onContinue={() => { setSlotMode("continue"); setSlots(readSlots()); setScreen("slots"); }} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} onHistory={() => setScreen("history")} />}
       {screen === "slots" && <SlotSelect slots={readSlots()} mode={slotMode} onSelect={selectSlot} onDelete={(id) => { deleteSlot(id); if (activeSlot === id) { activeSlotRef.current = null; setActiveSlot(null); } refreshSlots(); }} onBack={() => { refreshSlots(); setScreen("title"); }} />}
+      {screen === "difficulty" && <DifficultySelect onConfirm={startJourney} onBack={() => setScreen("slots")} />}
       {screen === "history" && <History onBack={() => setScreen("title")} />}
       {screen === "options" && <Options s={opts} set={saveOpts} onBack={() => setScreen("title")} />}
       {screen === "credits" && <Credits onBack={() => setScreen("title")} />}

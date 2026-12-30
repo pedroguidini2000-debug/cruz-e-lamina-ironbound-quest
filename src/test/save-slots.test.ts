@@ -54,6 +54,12 @@ describe("save slots", () => {
     expect(readSlots().slice(1)).toEqual([null, null]);
   });
 
+  it("keeps the difficulty chosen at the start of the journey", () => {
+    writeSlot(createSlot(1, NOW, "hard"));
+    patchSlot(1, { playSeconds: 5 });
+    expect(readSlot(1)?.difficulty).toBe("hard");
+  });
+
   it("updates only the chosen slot", () => {
     writeSlot(createSlot(1, NOW));
     writeSlot(createSlot(2, NOW));

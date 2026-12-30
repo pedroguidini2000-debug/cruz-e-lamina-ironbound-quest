@@ -15,7 +15,7 @@ export const ANGEL_SHIELD_HP = 24;
 export const ANGEL_SHIELD_SECONDS = 8;
 export const ANGEL_COOLDOWN = 14;
 export const ANGEL_FIRE_TIMES = [0.8, 2.2, 3.6] as const;
-export function angelFireCount(difficulty: number) { return difficulty >= 1.5 ? 3 : 0; }
+export function angelFireCount(difficulty: string) { return difficulty === "hard" ? 3 : 0; }
 export function healedHp(hp: number, max: number, dead: boolean, kind: string) {
   return dead || kind === "player" ? hp : Math.min(max, hp + ANGEL_HEAL);
 }
