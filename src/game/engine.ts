@@ -114,6 +114,7 @@ interface Fighter {
   blessingAura?: Phaser.GameObjects.Image;
   bodyCd?: number;
   chain?: number;
+  dashInv?: number; // dash invulnerability: dodges melee attacks, never projectiles
 }
 
 interface Proj { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy?: number; track?: number; w: number; h: number; dmg: number; kind: "arrow" | "wave" | "grace" | "fire" | "groundFire"; life: number; owner: "enemy" | "player" }
@@ -420,6 +421,7 @@ export class GameScene extends Phaser.Scene {
   updatePlayer(dt: number) {
     const p = this.player;
     p.inv = Math.max(0, p.inv - dt);
+    p.dashInv = Math.max(0, (p.dashInv ?? 0) - dt);
     p.spr.setAlpha(p.inv > 0 && p.state !== "dash" && Math.floor(p.inv * 20) % 2 ? 0.5 : 1);
     const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const free = p.state === "free" || p.state === "land";
@@ -535,7 +537,7 @@ export class GameScene extends Phaser.Scene {
     this.dashBufT = 0;
     const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (move) p.face = move > 0 ? 1 : -1;
-    p.state = "dash"; p.t = 0.22; p.vx = p.face * 320; p.inv = 0.3;
+    p.state = "dash"; p.t = 0.22; p.vx = p.face * 320; p.dashInv = 0.3;
     this.play(p, "dash", true); this.sfx.dash();
     this.sync(p);
   }
@@ -618,10 +620,11 @@ export class GameScene extends Phaser.Scene {
 
   freeze(ms: number) { this.hitstop = ms; this.anims.pauseAll(); }
 
-  damagePlayer(dmg: number, fromX: number, knock = 120) {
+  damagePlayer(dmg: number, fromX: number, knock = 120, projectile = false) {
     dmg *= this.rules.damage;
     const p = this.player;
     if (p.dead || p.inv > 0 || this.ended) return;
+    if (!projectile && (p.dashInv ?? 0) > 0) return;
     const facing = (fromX - p.x) * p.face > 0;
     if (p.state === "block" && facing) {
       if (this.blockT < 0.2) {
@@ -788,7 +791,7 @@ export class GameScene extends Phaser.Scene {
           pr.owner = "player"; pr.vx = -pr.vx * 1.2; pr.vy = -(pr.vy ?? 0) * 1.2; pr.track = 0; pr.spr.setFlipX(!pr.spr.flipX); pr.spr.setTint(0xffe08a);
           continue;
         }
-        this.damagePlayer(pr.dmg, pr.x - pr.vx);
+        this.damagePlayer(pr.dmg, pr.x - pr.vx, 120, true);
         if (pr.kind !== "fire") pr.life = 0;
       } else if (pr.owner === "player") {
         for (const e of this.enemies) if (!e.dead && this.overlap(b, this.hurtbox(e))) { this.damageEnemy(e, 15, 80, false); pr.life = 0; break; }
