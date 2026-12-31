@@ -2,6 +2,7 @@ import type Phaser from "phaser";
 import { PixelCanvas } from "./PixelCanvas";
 import { installExecutionYard } from "./execution-yard";
 import { installCarrasco } from "../carrasco";
+import { installConselheiro } from "../conselheiro";
 import { installMalikClimb } from "./malik-climb";
 
 export const TORCH_W = 16, TORCH_H = 48, TORCH_FRAMES = 3;
@@ -135,6 +136,7 @@ function installAtmosphere(scene: Phaser.Scene, o: AtmosphereOptions) {
   for (let x = 190; x < Math.min(length - 120, arenaStart); x += 250 + ((x * 5) % 90)) addTorch(x, false);
   if (o.boss && !yard) for (const x of [length - W + 36, length - W / 2, length - 36]) addTorch(x, true);
   if (yard) { installExecutionYard(scene, o); installCarrasco(scene); }
+  else if (o.boss) installConselheiro(scene);
 
   // drifting ash and a dark vignette
   if (tx.exists("px")) {
