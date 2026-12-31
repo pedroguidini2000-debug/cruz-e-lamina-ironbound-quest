@@ -87,6 +87,12 @@ export class Sound {
   arrow() { this.noise(0.15, 3000, 4, 0.2, 0.5); }
   bell() { [784, 1568, 2117, 3136].forEach((f, i) => this.tone(f, 1.4 - i * 0.2, "sine", 0.16 / (i + 1), 0.999)); }
   pickup() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.15, "triangle", 0.2, 1, i * 0.07)); }
+  /** Short rising fanfare, a moment after the killing blow so both can be heard. */
+  levelUp() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, i === 3 ? 0.7 : 0.18, "triangle", 0.22, 1, 0.12 + i * 0.09));
+    this.tone(261.63, 0.8, "sine", 0.14, 1, 0.39);
+    this.tone(2093, 0.6, "sine", 0.05, 1, 0.39);
+  }
   death() { this.tone(160, 0.5, "sawtooth", 0.25, 0.3); }
 
   dialogueBlip(portrait?: string) {

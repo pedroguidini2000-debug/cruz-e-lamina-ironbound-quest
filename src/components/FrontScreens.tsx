@@ -11,6 +11,7 @@ import bgArmy from "@/assets/bg-army.jpg";
 import portrait from "@/assets/malik-portrait.jpg";
 import { BookOpen, ChevronRight, Clock3, Coins, Play, RotateCcw, Settings2, Sparkles, Trash2 } from "lucide-react";
 import { DIFFICULTY } from "@/game/difficulty";
+import { levelInfo } from "@/game/xp";
 import { formatPlayTime, progressPercent, type SaveSlot, type SlotId } from "@/game/saves";
 
 export const FX_CSS = `
@@ -129,7 +130,7 @@ export function SlotSelect({ slots, mode, onSelect, onDelete, onBack }: { slots:
                   <div className="flex items-center justify-between font-pixel text-[10px] text-primary"><span>SLOT 0{id}</span><span className="text-[7px] text-muted-foreground">{save ? "JORNADA ATIVA" : "JOGO VAZIO"}</span></div>
                   {save ? (
                     <>
-                      <div className="mt-5 flex items-center gap-4"><img src={portrait} alt="Retrato de Malik" className="h-16 w-16 border-2 border-primary object-cover [image-rendering:pixelated]" /><div><h3 className="font-pixel text-sm text-foreground">MALIK</h3><p className="mt-2 font-pixel text-[7px] text-accent">ATO {LEVELS[save.level]?.act ?? 1} · FASE {save.level + 1}</p><p className="mt-2 font-pixel text-[7px]" style={{ color: DIFFICULTY[save.difficulty].color }}>{DIFFICULTY[save.difficulty].label}</p></div></div>
+                      <div className="mt-5 flex items-center gap-4"><img src={portrait} alt="Retrato de Malik" className="h-16 w-16 border-2 border-primary object-cover [image-rendering:pixelated]" /><div><h3 className="font-pixel text-sm text-foreground">MALIK <span className="text-[8px] text-primary">NV {levelInfo(save.progress.xp).level}</span></h3><p className="mt-2 font-pixel text-[7px] text-accent">ATO {LEVELS[save.level]?.act ?? 1} · FASE {save.level + 1}</p><p className="mt-2 font-pixel text-[7px]" style={{ color: DIFFICULTY[save.difficulty].color }}>{DIFFICULTY[save.difficulty].label}</p></div></div>
                       <div className="mt-5"><div className="flex justify-between font-pixel text-[7px] text-muted-foreground"><span>PROGRESSO</span><span>{progressPercent(save)}%</span></div><div className="mt-2 h-2 border border-border bg-muted"><div className="h-full bg-primary" style={{ width: `${progressPercent(save)}%` }} /></div></div>
                       <dl className="mt-5 space-y-3 text-xs text-muted-foreground"><div className="flex items-center gap-2"><Clock3 className="h-3.5 w-3.5 text-primary" /><span>{formatPlayTime(save.playSeconds)}</span></div><div className="flex items-center gap-2"><Coins className="h-3.5 w-3.5 text-primary" /><span>{save.progress.coins} moedas · {save.progress.potions} poções</span></div><div><span className="block font-pixel text-[6px]">ÚLTIMA SESSÃO</span><span className="mt-1 block">{date(save.lastPlayed)}</span></div></dl>
                       <span className="mt-auto pt-5 font-pixel text-[8px] text-primary">{mode === "new" ? "INICIAR NOVO JOGO →" : "CONTINUAR →"}</span>

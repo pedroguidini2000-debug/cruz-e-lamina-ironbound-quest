@@ -2,7 +2,7 @@ import type { GameProgress } from "./saves";
 
 export const settings: { difficulty: Difficulty } = { difficulty: "normal" };
 /** Persistent progression: coins + merchant upgrades (saved in localStorage). */
-export const progress: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
+export const progress: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0, xp: 0 };
 const PKEY = "ecee-progress";
 export function loadProgress(saved?: GameProgress) {
   if (saved) { Object.assign(progress, saved); return; }
@@ -25,6 +25,7 @@ import { bakeAngel, bakeSiege, ANGEL_W, ANGEL_H, ANGEL_FRAMES } from "./art/bles
 import { steerGrace, GRACE_TRACK_SECONDS, ANGEL_COOLDOWN, ANGEL_FIRE_TIMES, ANGEL_SHIELD_HP, ANGEL_SHIELD_SECONDS, angelFireCount, healedHp } from "./grace";
 import { DIFFICULTY, type Difficulty } from "./difficulty";
 import { keysText } from "./controls";
+import { addXp, BOSS_XP, XP_REWARD } from "./xp";
 
 export const W = 480;
 export const H = 270;
@@ -44,6 +45,7 @@ export interface HudState {
   boss: null | { hp: number; max: number };
   coins: number;
   potions: number;
+  xp: number;
   prompt: string;
 }
 export interface Hooks {
@@ -53,6 +55,7 @@ export interface Hooks {
   shop(): void;
   toast(msg: string): void;
   progress?(value: GameProgress): void;
+  levelUp?(level: number): void;
 }
 type Plat = { x: number; y: number; w: number };
 interface Crate { x: number; hp: number; img: Phaser.GameObjects.Image; plat: Plat }
@@ -410,10 +413,10 @@ export class GameScene extends Phaser.Scene {
     const h: HudState = {
       hp: Math.max(0, Math.ceil(p.hp)), maxHp: p.max, en: Math.floor(this.energy), combo: this.combo, wave,
       boss: this.boss ? { hp: Math.max(0, Math.ceil(this.boss.hp)), max: this.boss.max } : null,
-      coins: 0, potions: 0, prompt: "",
+      coins: 0, potions: 0, xp: progress.xp, prompt: "",
     };
     h.coins = progress.coins; h.potions = progress.potions; h.prompt = this.prompt;
-    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}|${h.coins}|${h.potions}|${h.prompt}|${h.maxHp}`;
+    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}|${h.coins}|${h.potions}|${h.prompt}|${h.maxHp}|${h.xp}`;
     if (key !== this.hudKey) { this.hudKey = key; this.hooks.hud(h); }
   }
 
@@ -607,6 +610,7 @@ export class GameScene extends Phaser.Scene {
   killEnemy(e: Fighter) {
     e.dead = true; e.state = "dead"; e.vx = this.player.face * 120; e.vy = -120;
     this.play(e, "death", true); this.sfx.death();
+    this.gainXp(e);
     if (e.kind === "boss") return this.bossDefeated(e);
     this.dropCoins(e.x, e.y - 16, e.st.armor ? 5 : 2 + Math.floor(Math.random() * 2));
     if (Math.random() < this.rules.healDrop) {
@@ -616,6 +620,31 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(1400, () => {
       this.tweens.add({ targets: [e.spr], alpha: 0, duration: 500, onComplete: () => { e.spr.destroy(); e.shadow.destroy(); } });
     });
+  }
+
+  /** XP for a defeated enemy: a floating number, the bar and, when it fills, the level up. */
+  gainXp(e: Fighter) {
+    const amount = e.kind === "boss" ? BOSS_XP[this.level.act] : XP_REWARD[e.kind as EnemyKind];
+    const result = addXp(progress.xp, amount);
+    if (!result.gained) return; // already at the top level
+    progress.xp = result.xp;
+    this.persistProgress();
+    const label = this.add.text(e.x, e.y - e.st.h - 4, `+${result.gained} XP`, { fontFamily: "Pixelify Sans, monospace", fontSize: "10px", color: "#fde047", stroke: "#2a0a0a", strokeThickness: 3 })
+      .setOrigin(0.5).setDepth(30);
+    this.tweens.add({ targets: label, y: label.y - 22, alpha: 0, duration: 900, ease: "Quad.easeIn", onComplete: () => label.destroy() });
+    if (result.leveledUp) this.levelUp(result.level);
+  }
+
+  levelUp(level: number) {
+    this.sfx.levelUp();
+    this.hooks.levelUp?.(level);
+    // golden light rising around Malik
+    const glow = this.add.particles(this.player.x, this.player.y - 2, "px", {
+      x: { min: -14, max: 14 }, speedY: { min: -95, max: -35 }, lifespan: 750,
+      scale: { start: 1.8, end: 0 }, tint: [0xfff2b0, 0xfde047, 0xf59e0b], emitting: false,
+    }).setDepth(20);
+    glow.explode(32);
+    this.time.delayedCall(900, () => glow.destroy());
   }
 
   freeze(ms: number) { this.hitstop = ms; this.anims.pauseAll(); }

@@ -15,13 +15,13 @@ describe("save slots", () => {
     save.unlocked = 4;
     save.level = 3;
     save.playSeconds = 3725;
-    save.progress = { coins: 90, maxHp: 140, dmg: 1.3, potions: 2 };
+    save.progress = { coins: 90, maxHp: 140, dmg: 1.3, potions: 2, xp: 450 };
     writeSlot(save);
     writeSlot(createSlot(3, NOW));
 
     expect(readSlot(1)).toMatchObject({ character: "Malik", unlocked: 4, level: 3, playSeconds: 3725, progress: save.progress });
     expect(readSlot(2)).toBeNull();
-    expect(readSlot(3)?.progress).toEqual({ coins: 0, maxHp: 100, dmg: 1, potions: 0 });
+    expect(readSlot(3)?.progress).toEqual({ coins: 0, maxHp: 100, dmg: 1, potions: 0, xp: 0 });
     expect(formatPlayTime(readSlot(1)!.playSeconds)).toBe("1h 02min");
   });
 

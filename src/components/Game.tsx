@@ -12,12 +12,13 @@ import { INTRO_SCENES } from "@/game/intro-scenes";
 import { DifficultySelect } from "@/components/DifficultySelect";
 import type { Difficulty } from "@/game/difficulty";
 import { Tutorial } from "@/components/Tutorial";
+import { LevelBadge, LevelUpBanner, XpBar, XpSummary } from "@/components/XpHud";
 import { ControlsMenu } from "@/components/ControlsMenu";
 import { PAD_CSS, TouchPads } from "@/components/TouchPads";
 import { actionFor, controls, keysText, loadControls, saveControls, type Action, type Controls } from "@/game/controls";
 
 type Screen = "history" | "splash" | "title" | "slots" | "difficulty" | "options" | "controls" | "credits" | "story" | "cinematic" | "tutorial" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
-type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; prompt: string };
+type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; xp: number; prompt: string };
 type ShopItem = { id: string; name: string; desc: string; price: number };
 
 /** Phone layout. The buttons themselves live in TouchPads and can be rearranged by the player. */
@@ -63,6 +64,8 @@ export default function Game() {
   const activeSlotRef = useRef<SlotId | null>(null);
   activeSlotRef.current = activeSlot;
   const sceneRef = useRef<{ buy(id: string): boolean } | null>(null);
+  const [levelUp, setLevelUp] = useState<number | null>(null);
+  useEffect(() => { if (levelUp === null) return; const t = setTimeout(() => setLevelUp(null), 2400); return () => clearTimeout(t); }, [levelUp]);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(null), 2200); return () => clearTimeout(t); }, [toastMsg]);
 
   useEffect(() => {
@@ -141,6 +144,7 @@ export default function Game() {
           g.scene.pause("game"); setShopOpen(true);
         },
         toast: (m) => setToastMsg({ m, k: Date.now() }),
+        levelUp: setLevelUp,
         progress: (progress: GameProgress) => patchActiveSlot({ progress, lastPlayed: new Date().toISOString() }),
       }, sound, activeSlotRef.current ? readSlot(activeSlotRef.current)?.progress ?? { ...DEFAULT_PROGRESS } : { ...DEFAULT_PROGRESS });
       // mist, torches, ash and vignette: plugs into the running scene without touching the engine
@@ -236,10 +240,14 @@ export default function Game() {
           <div ref={host} className="absolute inset-0 [&_canvas]:[image-rendering:pixelated]" />
           {hud && (
             <div className="hud-root pointer-events-none absolute left-0 right-0 top-0 flex items-start gap-3 p-3">
-              <img src={portrait} alt="Malik" className="hud-portrait h-14 w-14 border-2 border-primary object-cover [image-rendering:pixelated]" />
+              <div className="relative shrink-0">
+                <img src={portrait} alt="Malik" className="hud-portrait block h-14 w-14 border-2 border-primary object-cover [image-rendering:pixelated]" />
+                <LevelBadge xp={hud.xp} />
+              </div>
               <div className="hud-bars w-48 space-y-1 sm:w-64">
                 <Bar v={hud.hp / hud.maxHp} cls="bg-destructive" />
                 <Bar v={hud.en / 100} cls="bg-accent" />
+                <XpBar xp={hud.xp} />
                 <div className="font-pixel text-xs text-primary">{hud.wave}{hud.combo > 1 && ` · COMBO x${hud.combo}`}</div>
                 <div className="font-pixel text-[10px] text-accent">🪙 {hud.coins} · 🧪 {hud.potions} <span className="text-muted-foreground">({keysText("potion", 1)})</span></div>
               </div>
@@ -262,6 +270,7 @@ export default function Game() {
           {toastMsg && (
             <div key={toastMsg.k} className="pointer-events-none absolute left-1/2 top-36 -translate-x-1/2 font-pixel text-sm text-primary [text-shadow:2px_2px_0_hsl(var(--background))]" style={{ animation: "fx-in .3s both" }}>{toastMsg.m}</div>
           )}
+          {levelUp !== null && <LevelUpBanner key={levelUp} level={levelUp} />}
           {!controlsOpen && <TouchPads layout={ctrl.touch} onPress={press} />}
           {shopOpen && (
             <Overlay>
@@ -280,6 +289,7 @@ export default function Game() {
           {paused && (
             <Overlay>
               <h2 className="font-pixel text-2xl text-primary">PAUSA</h2>
+              {hud && <XpSummary xp={hud.xp} />}
               <Btn onClick={togglePause}>Continuar</Btn>
               <Btn onClick={() => setHelpOpen(true)}>Ver tutorial</Btn>
               <Btn onClick={() => { for (const k in inputRef.current) inputRef.current[k] = false; setControlsOpen(true); }}>Controles</Btn>

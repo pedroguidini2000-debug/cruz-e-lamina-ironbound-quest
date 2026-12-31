@@ -1,9 +1,10 @@
 import { LEVELS } from "@/game/levels";
+import { MAX_XP } from "@/game/xp";
 import { DIFFICULTY_IDS, isDifficulty, type Difficulty } from "@/game/difficulty";
 
 export const SLOT_IDS = [1, 2, 3] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
-export type GameProgress = { coins: number; maxHp: number; dmg: number; potions: number };
+export type GameProgress = { coins: number; maxHp: number; dmg: number; potions: number; xp: number };
 export type SaveSlot = {
   version: 1;
   id: SlotId;
@@ -20,7 +21,7 @@ export type SaveSlot = {
   difficulty: Difficulty;
 };
 
-export const DEFAULT_PROGRESS: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0 };
+export const DEFAULT_PROGRESS: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0, xp: 0 };
 const key = (id: SlotId) => `ecee-slot-${id}`;
 const finite = (value: unknown, fallback: number) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -65,6 +66,7 @@ export function readSlot(id: SlotId, storage: Storage = localStorage): SaveSlot 
         maxHp: Math.max(100, finite(p.maxHp, 100)),
         dmg: Math.max(1, finite(p.dmg, 1)),
         potions: Math.max(0, Math.round(finite(p.potions, 0))),
+        xp: Math.round(clamp(finite(p.xp, 0), 0, MAX_XP)),
       },
     };
   } catch {
@@ -117,6 +119,7 @@ export function migrateLegacySlot(storage: Storage = localStorage, now = new Dat
       maxHp: Math.max(100, finite(p.maxHp, 100)),
       dmg: Math.max(1, finite(p.dmg, 1)),
       potions: Math.max(0, Math.round(p.potions ?? 0)),
+      xp: 0,
     };
   } catch { /* A damaged legacy upgrade entry must not block the recovered level. */ }
   writeSlot(save, storage);
