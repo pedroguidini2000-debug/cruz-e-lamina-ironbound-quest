@@ -1,24 +1,26 @@
 import type Phaser from "phaser";
 import { ALL_CHARACTERS, CARRASCO_RAGE, type CharacterDef } from "./art/characters";
+import { PixelCanvas } from "./art/PixelCanvas";
 
 /**
- * Luta do Carrasco de Ferro (primeiro chefe): so golpes anunciados, cada um seguido de uma abertura para bater.
+ * Luta do Carrasco de Ferro (primeiro chefe): golpes anunciados, cada um com uma abertura para bater.
  * Replaces GameScene.updateBoss on this scene only; other bosses keep the engine's AI.
  */
 const TUNE = {
   stun: 3, // segundos atordoado (facil = mais, dificil = menos)
   chargeSpeed: 260,
   spinSpeed: 105,
-  spinTime: 2.6,
-  phase1: ["charge", "slam"],
-  phase2: ["spin", "slam", "charge", "leap"],
+  spinTime: [2.6, 3.4], // fase 1, fase 2
+  spinRetarget: 1.1, // de quanto em quanto tempo o giro volta para o Malik
+  phase1: ["charge", "spin", "slam"],
+  phase2: ["spin", "charge", "slam", "spin", "leap"],
   damage: { charge: 20, slam: 18, spin: 14, leap: 16 },
 };
 
 type Fighter = {
   kind: string; def: CharacterDef; spr: Phaser.GameObjects.Sprite;
   x: number; y: number; vx: number; vy: number; face: 1 | -1;
-  hp: number; max: number; state: string; t: number; cd: number;
+  hp: number; max: number; state: string; t: number; cd: number; bodyCd?: number;
   fired: boolean; onGround: boolean; dead: boolean; st: { h: number };
 };
 type Box = { x1: number; x2: number; y1: number; y2: number };
@@ -37,21 +39,61 @@ type BossScene = Phaser.Scene & {
   hurtbox(f: Fighter): Box;
   overlap(a: Box, b: Box): boolean;
   damagePlayer(dmg: number, fromX: number, knock: number): void;
+  bodyContact(b: Fighter): void;
   shockwave(x: number, dir: 1 | -1, speed: number): void;
   makeFighter(kind: string, def: CharacterDef, x: number, base: object): Fighter;
   killEnemy(e: Fighter): void;
   updateBoss(b: Fighter, dt: number): void;
 };
 
+/** Pixel-art birds and stars that circle the boss's head while he is dazed. */
+function makeDizzy(scene: Phaser.Scene) {
+  const bake = (key: string, w: number, h: number, paint: (pc: PixelCanvas) => void) => {
+    if (scene.textures.exists(key)) return;
+    const pc = new PixelCanvas(w, h);
+    paint(pc);
+    pc.outline(0x0c0707);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    pc.blitTo(c.getContext("2d")!, 0, 0);
+    scene.textures.addCanvas(key, c);
+  };
+  for (const f of [0, 1]) {
+    bake(`dizzy_bird${f}`, 14, 12, (pc) => {
+      pc.px(1, 4, 0xd89a20); pc.px(2, 5, 0xd89a20); pc.px(2, 6, 0xd89a20); // tail
+      pc.disc(5, 6, 2.4, 0xffd23a);
+      pc.disc(9, 5, 1.8, 0xffe27a);
+      pc.px(10, 4, 0x1a1210); // eye
+      pc.px(11, 5, 0xff8a2a); pc.px(12, 5, 0xff8a2a); // beak
+      pc.poly(f === 0 ? [[3, 6], [8, 6], [4, 1]] : [[3, 6], [8, 6], [4, 11]], 0xf0a020);
+    });
+  }
+  bake("dizzy_star", 7, 7, (pc) => {
+    pc.rect(3, 1, 1, 5, 0xffe27a); pc.rect(1, 3, 5, 1, 0xffe27a); pc.px(3, 3, 0xffffff);
+  });
+  const items = Array.from({ length: 6 }, (_, i) => scene.add.image(0, 0, i % 2 ? "dizzy_star" : "dizzy_bird0").setVisible(false));
+  return (on: boolean, x: number, y: number) => {
+    const t = scene.time.now;
+    items.forEach((img, i) => {
+      img.setVisible(on);
+      if (!on) return;
+      const angle = t / 280 + (i * Math.PI) / 3;
+      const depth = Math.sin(angle); // front half passes over the helmet, back half behind it
+      img.setPosition(Math.round(x + Math.cos(angle) * 27), Math.round(y + depth * 7)).setDepth(depth > 0 ? 21 : 9);
+      if (i % 2) img.setScale(0.8 + 0.3 * Math.abs(Math.sin(t / 110 + i)));
+      else img.setTexture(`dizzy_bird${Math.floor(t / 110 + i) % 2}`).setFlipX(depth > 0);
+    });
+  };
+}
+
 export function installCarrasco(scene: Phaser.Scene) {
   const s = scene as unknown as BossScene;
-  const soldier = ALL_CHARACTERS.find((d) => d.key === "soldier")!;
+  const heavy = ALL_CHARACTERS.find((d) => d.key === "heavy")!;
+  const dizzy = makeDizzy(scene);
   let raged = false, summoned = false, cleared = false, next = 0, hitCd = 0;
   let dir: 1 | -1 = 1;
-  const tired = scene.add.text(0, 0, "\u2726 \u2726 \u2726", { fontSize: "10px", color: "#ffe08a", stroke: "#2a0a0a", strokeThickness: 2 })
-    .setOrigin(0.5).setDepth(20).setVisible(false);
 
-  // every hit box is low (48px): jumping well or climbing the scaffold gets Malik out of the way
+  // every attack box is low (48px): jumping well or climbing the scaffold gets Malik out of the way
   const strike = (b: Fighter, w: number, dmg: number, reach = 0) => {
     if (hitCd > 0 || !s.overlap(s.box(b, reach, w, 48), s.hurtbox(s.player))) return;
     hitCd = 1;
@@ -86,13 +128,16 @@ export function installCarrasco(scene: Phaser.Scene) {
     const p = s.player;
     const [a, z] = s.arena ?? [b.x - 240, b.x + 240];
     hitCd -= dt;
-    tired.setVisible(b.state === "stun" && !b.dead).setPosition(b.x, b.y - b.st.h - 6 + Math.sin(scene.time.now / 120) * 2);
+    dizzy(b.state === "stun" && !b.dead, b.x, b.y - b.st.h + 4);
     if (b.dead) {
       b.vx *= 0.95;
       if (!cleared) { cleared = true; for (const e of s.enemies) if (e !== b && !e.dead) s.killEnemy(e); }
       s.step(b, dt); s.sync(b); return;
     }
     b.cd -= dt;
+    // his body hurts to touch, except while dazed (the reward window); charge and spin already hit on their own
+    b.bodyCd = Math.max(0, (b.bodyCd ?? 0) - dt);
+    if (!["intro", "roar", "stun", "leap", "charge", "spin"].includes(b.state)) s.bodyContact(b);
     const dx = p.x - b.x;
     switch (b.state) {
       case "intro":
@@ -106,7 +151,7 @@ export function installCarrasco(scene: Phaser.Scene) {
           summoned = true;
           s.hooks.toast("REFOR\u00c7OS!");
           for (const x of [a - 20, z + 20]) {
-            const e = s.makeFighter("soldier", soldier, x, { hp: 40, dmg: 6, speed: 40, range: 26, cd: 2, w: 14, h: 40 });
+            const e = s.makeFighter("heavy", heavy, x, { hp: 120, dmg: 16, speed: 30, range: 34, cd: 1.8, w: 20, h: 50, armor: true, shield: true });
             e.face = x < a ? 1 : -1;
             s.enemies.push(e);
           }
@@ -149,18 +194,19 @@ export function installCarrasco(scene: Phaser.Scene) {
         break;
       case "spinWind":
         b.t -= dt;
-        if (b.t <= 0) { b.state = "spin"; b.t = TUNE.spinTime; b.spr.clearTint(); dir = dx > 0 ? 1 : -1; }
+        if (b.t <= 0) { b.state = "spin"; b.t = TUNE.spinTime[raged ? 1 : 0]!; b.spr.clearTint(); dir = dx > 0 ? 1 : -1; }
         break;
       case "spin": {
+        const before = b.t;
         b.t -= dt;
-        if (b.t < TUNE.spinTime / 2 && !b.fired) { b.fired = true; dir = dx > 0 ? 1 : -1; }
+        if (Math.floor(before / TUNE.spinRetarget) !== Math.floor(b.t / TUNE.spinRetarget)) dir = dx > 0 ? 1 : -1;
         if (b.x <= a + 40) dir = 1;
         if (b.x >= z - 40) dir = -1;
         b.vx = dir * TUNE.spinSpeed;
         const k = Math.floor(b.t * 12);
         b.face = k % 2 ? 1 : -1;
         b.spr.setFrame(k % 4 < 2 ? "sweep_2" : "sweep_3");
-        if (Math.floor(b.t / 0.4) !== Math.floor((b.t + dt) / 0.4)) { s.sfx.heavySwing(); s.dust.explode(5, b.x, b.y); }
+        if (Math.floor(before / 0.4) !== Math.floor(b.t / 0.4)) { s.sfx.heavySwing(); s.dust.explode(5, b.x, b.y); }
         strike(b, 110, TUNE.damage.spin);
         if (b.t <= 0) exhaust(b);
         break;
