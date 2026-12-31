@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { PixelCanvas } from "./PixelCanvas";
+import { installExecutionYard } from "./execution-yard";
 
 export const TORCH_W = 16, TORCH_H = 48, TORCH_FRAMES = 3;
 const OUT = 0x0c0707;
@@ -125,9 +126,12 @@ function installAtmosphere(scene: Phaser.Scene, o: AtmosphereOptions) {
     const glow = scene.add.image(x, ground - 34 * k, "glow").setBlendMode("ADD").setDepth(-2).setAlpha(0.3).setScale(1.3 * k);
     scene.tweens.add({ targets: glow, alpha: { from: 0.26, to: 0.5 }, scale: { from: 1.1 * k, to: 1.5 * k }, duration: 110 + ((x * 7) % 140), yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
   };
-  const arenaStart = o.boss ? length - W - 20 : length;
+  // the Carrasco de Ferro's arena (fortress boss) has its own scenery and braziers
+  const yard = o.boss && o.theme === "fortress";
+  const arenaStart = o.boss ? length - W - (yard ? 60 : 20) : length;
   for (let x = 190; x < Math.min(length - 120, arenaStart); x += 250 + ((x * 5) % 90)) addTorch(x, false);
-  if (o.boss) for (const x of [length - W + 36, length - W / 2, length - 36]) addTorch(x, true);
+  if (o.boss && !yard) for (const x of [length - W + 36, length - W / 2, length - 36]) addTorch(x, true);
+  if (yard) installExecutionYard(scene, o);
 
   // drifting ash and a dark vignette
   if (tx.exists("px")) {
