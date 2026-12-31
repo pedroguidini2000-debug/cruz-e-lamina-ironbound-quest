@@ -2,6 +2,7 @@ import type Phaser from "phaser";
 import { PixelCanvas } from "./PixelCanvas";
 import { installExecutionYard } from "./execution-yard";
 import { installCarrasco } from "../carrasco";
+import { installMalikClimb } from "./malik-climb";
 
 export const TORCH_W = 16, TORCH_H = 48, TORCH_FRAMES = 3;
 const OUT = 0x0c0707;
@@ -90,6 +91,7 @@ export interface AtmosphereOptions { theme: string; length: number; boss: boolea
 function installAtmosphere(scene: Phaser.Scene, o: AtmosphereOptions) {
   const { W, H, ground, length } = o;
   const tx = scene.textures;
+  installMalikClimb(scene);
   if (!tx.exists("fog")) tx.addCanvas("fog", bakeFog());
   if (!tx.exists("glow")) tx.addCanvas("glow", bakeGlow());
   if (!tx.exists("vignette")) tx.addCanvas("vignette", bakeVignette(W, H));
