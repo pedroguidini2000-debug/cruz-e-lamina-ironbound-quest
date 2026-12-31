@@ -1,18 +1,20 @@
 import { useState } from "react";
+import { keysText } from "@/game/controls";
 
 type Device = "pc" | "mob";
 type Page = { title: string; pc: string[][]; mob: string[][]; ex: string };
 
-const PAGES: Page[] = [
-  { title: "Mover e pular", pc: [["A / D ou ← →", "andar"], ["Espaço / W / ↑", "pular"]], mob: [["◀ ▶", "andar"], ["PUL", "pular"]],
+/** Built when the tutorial opens, so the computer keys shown are the player's own. */
+const pages = (): Page[] => [
+  { title: "Mover e pular", pc: [[keysText("left", 3, " / "), "andar para a esquerda"], [keysText("right", 3, " / "), "andar para a direita"], [keysText("jump", 3, " / "), "pular"]], mob: [["◀ ▶", "andar"], ["PUL", "pular"]],
     ex: "Saiu da beirada um instante tarde? Ainda dá para pular." },
-  { title: "Atacar e combos", pc: [["J", "ataque"], ["K", "ataque forte"]], mob: [["ATK", "ataque"], ["FOR", "ataque forte"]],
+  { title: "Atacar e combos", pc: [[keysText("atk", 3, " / "), "ataque"], [keysText("heavy", 3, " / "), "ataque forte"]], mob: [["ATK", "ataque"], ["FOR", "ataque forte"]],
     ex: "Aperte o ataque várias vezes seguidas para fazer combo. O forte é mais lento e bate mais." },
-  { title: "Defesa e esquiva", pc: [["S ou ↓", "defender"], ["L ou Shift", "esquivar"]], mob: [["▼", "defender"], ["ESQ", "esquivar"]],
+  { title: "Defesa e esquiva", pc: [[keysText("block", 3, " ou "), "defender"], [keysText("dash", 3, " ou "), "esquivar"]], mob: [["▼", "defender"], ["ESQ", "esquivar"]],
     ex: "Defenda bem na hora do golpe e ataque em seguida. Se o golpe for pesado, prefira esquivar." },
   { title: "Ondas de inimigos", pc: [], mob: [],
     ex: "Não fique no meio do grupo. Esquive para um lado, derrube o mais próximo e cuide dos arqueiros." },
-  { title: "Itens e pausa", pc: [["Q", "poção"], ["E", "interagir"], ["Esc ou P", "pausar"]], mob: [["POÇ", "poção"], ["ENT", "interagir"], ["II", "pausar"]],
+  { title: "Itens e pausa", pc: [[keysText("potion", 3, " ou "), "poção"], [keysText("interact", 3, " ou "), "interagir"], ["Esc ou P", "pausar"]], mob: [["POÇ", "poção"], ["ENT", "interagir"], ["II", "pausar"]],
     ex: "Na pausa dá para continuar, rever este tutorial ou voltar ao menu." },
 ];
 
@@ -21,6 +23,7 @@ const BTN = "border-2 border-primary bg-card px-4 py-2 font-pixel text-xs text-f
 export function Tutorial({ onClose }: { onClose: () => void }) {
   const [device, setDevice] = useState<Device | null>(null);
   const [i, setI] = useState(0);
+  const PAGES = pages();
   const page = PAGES[i];
 
   return (

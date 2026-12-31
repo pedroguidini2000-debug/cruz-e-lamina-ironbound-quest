@@ -21,10 +21,11 @@ export function DifficultySelect({ onConfirm, onBack }: { onConfirm: (difficulty
   const [chosen, setChosen] = useState<Difficulty | null>(null);
   const [refusals, setRefusals] = useState(0);
   return (
-    <div className="absolute inset-0 z-20 overflow-y-auto bg-background/95 p-4" style={{ animation: "fx-fade .45s both" }}>
+    <div className="absolute inset-0 z-20 overflow-y-auto bg-background/95 p-4" style={{ animation: "fx-in .45s both" }}>
       <style>{CSS}</style>
-      <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-3 py-4">
+      <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-3 py-4 [@media(max-height:500px)]:max-w-2xl [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:py-0">
         <h2 className="text-center font-pixel text-lg text-primary sm:text-2xl">DIFICULDADE</h2>
+        <div className="grid w-full gap-3 [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:gap-2">
         {DIFFICULTY_IDS.map((id) => {
           const level = DIFFICULTY[id];
           const active = chosen === id;
@@ -44,6 +45,7 @@ export function DifficultySelect({ onConfirm, onBack }: { onConfirm: (difficulty
           </span>
           <PixelLock />
         </button>
+        </div>
         <p role="status" className="min-h-4 text-center text-xs" style={{ color: PURPLE }}>{refusals ? "Você ainda não concluiu o jogo." : ""}</p>
         <p className="text-center text-xs text-muted-foreground">⚠ A dificuldade é permanente: não dá para mudar depois.</p>
         <button disabled={!chosen} onClick={() => chosen && onConfirm(chosen)} className="w-full border-2 border-primary bg-card px-5 py-3 font-pixel text-xs text-foreground transition hover:bg-primary hover:text-primary-foreground disabled:opacity-40">COMEÇAR JORNADA</button>

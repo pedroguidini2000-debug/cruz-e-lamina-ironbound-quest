@@ -86,7 +86,7 @@ export function TitleMenu({ bg, hasSave, onNewGame, onContinue, onOptions, onCre
         <nav className="mt-8 grid w-full max-w-sm gap-2" aria-label="Menu principal">
           <MenuItem icon={<Play />} label="NEW GAME" detail="INICIAR UMA NOVA JORNADA" onClick={onNewGame} />
           <MenuItem icon={<RotateCcw />} label="CONTINUE" detail={hasSave ? "RETOMAR SUA JORNADA" : "NENHUM JOGO SALVO"} onClick={onContinue} disabled={!hasSave} />
-          <MenuItem icon={<Settings2 />} label="SETTINGS" detail="ÁUDIO" onClick={onOptions} />
+          <MenuItem icon={<Settings2 />} label="SETTINGS" detail="ÁUDIO E CONTROLES" onClick={onOptions} />
           <MenuItem icon={<Sparkles />} label="CREDITS" detail="OGUIDA PRODUÇÕES" onClick={onCredits} />
         </nav>
         <button onClick={onHistory} className="mt-5 flex w-fit items-center gap-2 border-b border-transparent pb-1 font-pixel text-[9px] text-muted-foreground transition hover:border-primary hover:text-primary"><BookOpen className="h-3.5 w-3.5" /> HISTÓRIA DAS CRUZADAS</button>
@@ -161,12 +161,13 @@ function VolSlider({ label, v, onChange }: { label: string; v: number; onChange:
   );
 }
 
-export function Options({ s, set, onBack }: { s: Settings; set: (s: Settings) => void; onBack: () => void }) {
+export function Options({ s, set, onControls, onBack }: { s: Settings; set: (s: Settings) => void; onControls: () => void; onBack: () => void }) {
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-6 bg-background p-6" style={{ animation: "fx-in .5s both" }}>
       <h2 className="font-pixel text-2xl text-primary">OPÇÕES</h2>
       <VolSlider label="MÚSICA" v={s.music} onChange={(n) => set({ ...s, music: n })} />
       <VolSlider label="EFEITOS" v={s.sfx} onChange={(n) => set({ ...s, sfx: n })} />
+      <Btn onClick={onControls}>CONTROLES</Btn>
       <Btn onClick={onBack}>VOLTAR</Btn>
     </div>
   );

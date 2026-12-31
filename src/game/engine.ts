@@ -24,6 +24,7 @@ import type { Sound } from "./audio";
 import { bakeAngel, bakeSiege, ANGEL_W, ANGEL_H, ANGEL_FRAMES } from "./art/blessings";
 import { steerGrace, GRACE_TRACK_SECONDS, ANGEL_COOLDOWN, ANGEL_FIRE_TIMES, ANGEL_SHIELD_HP, ANGEL_SHIELD_SECONDS, angelFireCount, healedHp } from "./grace";
 import { DIFFICULTY, type Difficulty } from "./difficulty";
+import { keysText } from "./controls";
 
 export const W = 480;
 export const H = 270;
@@ -1140,7 +1141,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.arena && !p.dead && !this.ended && p.onGround) {
       const h = this.houses.find((h) => Math.abs(h.x - p.x) < 16);
       if (h && !h.used) {
-        prompt = "▲ E: ENTRAR";
+        prompt = `▲ ${keysText("interact", 1)}: ENTRAR`;
         if (this.pressed("interact")) {
           h.used = true;
           h.img.setFrame("h1");
@@ -1152,7 +1153,7 @@ export class GameScene extends Phaser.Scene {
           this.persistProgress(); this.sfx.pickup();
         }
       } else if (this.merchantX >= 0 && Math.abs(this.merchantX - p.x) < 24) {
-        prompt = "E: COMERCIANTE";
+        prompt = `${keysText("interact", 1)}: COMERCIANTE`;
         if (this.merchantSpr && this.merchantSpr.anims.currentAnim?.key !== "merchant_greet") this.merchantSpr.play("merchant_greet");
         if (this.pressed("interact")) { input.interact = false; this.hooks.shop(); }
       } else if (this.merchantSpr && this.merchantSpr.anims.currentAnim?.key === "merchant_greet") {
@@ -1160,7 +1161,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (!prompt && !p.dead && !this.ended && (p.state === "free" || p.state === "climb") && this.ladderAt(p)) {
-      prompt = p.state === "climb" ? "◀ ▶: SOLTAR" : "W/↑ OU PUL: SUBIR · S/↓ OU ▼: DESCER";
+      prompt = p.state === "climb" ? "◀ ▶: SOLTAR" : `${keysText("jump")} OU PUL: SUBIR · ${keysText("block")} OU ▼: DESCER`;
     }
     this.prompt = prompt;
   }

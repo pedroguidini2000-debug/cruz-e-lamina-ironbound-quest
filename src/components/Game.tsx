@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type Phaser from "phaser";
 import { LEVELS } from "@/game/levels";
 import { sound } from "@/game/audio";
@@ -12,47 +12,26 @@ import { INTRO_SCENES } from "@/game/intro-scenes";
 import { DifficultySelect } from "@/components/DifficultySelect";
 import type { Difficulty } from "@/game/difficulty";
 import { Tutorial } from "@/components/Tutorial";
+import { ControlsMenu } from "@/components/ControlsMenu";
+import { PAD_CSS, TouchPads } from "@/components/TouchPads";
+import { actionFor, controls, keysText, loadControls, saveControls, type Action, type Controls } from "@/game/controls";
 
-type Screen = "history" | "splash" | "title" | "slots" | "difficulty" | "options" | "credits" | "story" | "cinematic" | "tutorial" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
+type Screen = "history" | "splash" | "title" | "slots" | "difficulty" | "options" | "controls" | "credits" | "story" | "cinematic" | "tutorial" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
 type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; prompt: string };
 type ShopItem = { id: string; name: string; desc: string; price: number };
 
-const KEYMAP: Record<string, string> = {
-  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
-  ArrowUp: "jump", KeyW: "jump", Space: "jump", KeyJ: "atk", KeyK: "heavy",
-  KeyL: "dash", ShiftLeft: "dash", ArrowDown: "block", KeyS: "block", KeyE: "interact", KeyQ: "potion",
-};
-
-/**
- * Touch controls and phone layout.
- * - The buttons show on any touch device (coarse pointer / no hover), in portrait AND landscape. They used to hide
- *   at 768px wide or more, which is exactly what a phone turned sideways measures.
- * - In landscape they get smaller and semi-transparent so the game stays visible, and light up while pressed.
- * - Safe-area insets keep everything clear of notches and rounded corners.
- */
+/** Phone layout. The buttons themselves live in TouchPads and can be rearranged by the player. */
 const TOUCH_CSS = `
 html, body { overscroll-behavior: none; }
-.touch-left-top, .touch-left-bottom, .touch-right { position: absolute; display: none; gap: 8px; z-index: 5; }
-.touch-left-top { left: max(12px, env(safe-area-inset-left)); bottom: 84px; }
-.touch-left-bottom { left: max(12px, env(safe-area-inset-left)); bottom: 12px; }
-.touch-right { right: max(12px, env(safe-area-inset-right)); bottom: 12px; grid-template-columns: repeat(2, auto); }
 .portrait-hint { display: none; }
-@media (pointer: coarse), (hover: none) {
-  .touch-left-top, .touch-left-bottom { display: flex; }
-  .touch-right { display: grid; }
-}
 @media (pointer: coarse) and (orientation: portrait), (hover: none) and (orientation: portrait) {
   .portrait-hint { display: block; }
 }
 @media (pointer: coarse) and (orientation: landscape), (hover: none) and (orientation: landscape) {
-  .pad { width: 50px !important; height: 50px !important; opacity: 0.5; font-size: 9px !important; }
-  .touch-left-top { bottom: 66px; gap: 6px; }
-  .touch-left-bottom, .touch-right { bottom: 10px; gap: 6px; }
   .hud-root { padding: 6px max(10px, env(safe-area-inset-left)) !important; }
   .hud-portrait { width: 40px !important; height: 40px !important; }
   .hud-bars { width: 150px !important; }
 }
-.pad:active { opacity: 0.95 !important; background-color: hsl(var(--primary) / 0.45); }
 `;
 
 export default function Game() {
@@ -66,6 +45,11 @@ export default function Game() {
   const [unlocked, setUnlocked] = useState(1);
   const [paused, setPaused] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [ctrl, setCtrl] = useState<Controls>(() => ({ ...controls }));
+  const saveCtrl = useCallback((next: Controls) => { saveControls(next); setCtrl(next); }, []);
+  const closeControls = useCallback(() => setControlsOpen(false), []);
+  const backToOptions = useCallback(() => setScreen("options"), []);
   const [hud, setHud] = useState<Hud | null>(null);
   const inputRef = useRef<Record<string, boolean> | null>(null);
   const fsTried = useRef(false);
@@ -84,6 +68,7 @@ export default function Game() {
   useEffect(() => {
     migrateLegacySlot();
     setSlots(readSlots());
+    setCtrl(loadControls());
     const latest = latestSlot();
     if (latest) setUnlocked(latest.unlocked);
     try { const o = JSON.parse(localStorage.getItem("ecee-opts") || "null"); if (o) setOpts(o); } catch {}
@@ -182,8 +167,9 @@ export default function Game() {
 
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
+      if (controlsOpen) return; // the controls menu is reading the keyboard
       if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (helpOpen) setHelpOpen(false); else if (shopOpen) closeShop(); else togglePause(); } return; }
-      const k = KEYMAP[e.code];
+      const k = actionFor(ctrl.keys, e.code);
       if (screen === "play" && k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
     };
     const d = (e: KeyboardEvent) => set(e, true), u = (e: KeyboardEvent) => set(e, false);
@@ -241,11 +227,7 @@ export default function Game() {
   const level = LEVELS[lvl] ?? LEVELS[0];
   if (!level) return null;
 
-  const touch = (k: string) => ({
-    onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); if (inputRef.current) inputRef.current[k] = true; },
-    onPointerUp: () => { if (inputRef.current) inputRef.current[k] = false; },
-    onPointerLeave: () => { if (inputRef.current) inputRef.current[k] = false; },
-  });
+  const press = (action: Action, down: boolean) => { if (inputRef.current) inputRef.current[action] = down; };
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-background text-foreground select-none">
@@ -259,7 +241,7 @@ export default function Game() {
                 <Bar v={hud.hp / hud.maxHp} cls="bg-destructive" />
                 <Bar v={hud.en / 100} cls="bg-accent" />
                 <div className="font-pixel text-xs text-primary">{hud.wave}{hud.combo > 1 && ` · COMBO x${hud.combo}`}</div>
-                <div className="font-pixel text-[10px] text-accent">🪙 {hud.coins} · 🧪 {hud.potions} <span className="text-muted-foreground">(Q)</span></div>
+                <div className="font-pixel text-[10px] text-accent">🪙 {hud.coins} · 🧪 {hud.potions} <span className="text-muted-foreground">({keysText("potion", 1)})</span></div>
               </div>
               <div className="pointer-events-auto ml-auto flex gap-2">
                 <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={() => void goFullscreen(true)} aria-label="Tela cheia">⛶</button>
@@ -280,14 +262,7 @@ export default function Game() {
           {toastMsg && (
             <div key={toastMsg.k} className="pointer-events-none absolute left-1/2 top-36 -translate-x-1/2 font-pixel text-sm text-primary [text-shadow:2px_2px_0_hsl(var(--background))]" style={{ animation: "fx-in .3s both" }}>{toastMsg.m}</div>
           )}
-          <div className="touch-left-top"><Pad {...touch("interact")}>ENT</Pad><Pad {...touch("potion")}>POÇ</Pad></div>
-          <div className="touch-left-bottom">
-            <Pad {...touch("left")}>◀</Pad><Pad {...touch("block")}>▼</Pad><Pad {...touch("right")}>▶</Pad>
-          </div>
-          <div className="touch-right">
-            <Pad {...touch("dash")}>ESQ</Pad><Pad {...touch("jump")}>PUL</Pad>
-            <Pad {...touch("heavy")}>FOR</Pad><Pad {...touch("atk")}>ATK</Pad>
-          </div>
+          {!controlsOpen && <TouchPads layout={ctrl.touch} onPress={press} />}
           {shopOpen && (
             <Overlay>
               <h2 className="font-pixel text-xl text-primary">MERCADOR</h2>
@@ -307,21 +282,25 @@ export default function Game() {
               <h2 className="font-pixel text-2xl text-primary">PAUSA</h2>
               <Btn onClick={togglePause}>Continuar</Btn>
               <Btn onClick={() => setHelpOpen(true)}>Ver tutorial</Btn>
+              <Btn onClick={() => { for (const k in inputRef.current) inputRef.current[k] = false; setControlsOpen(true); }}>Controles</Btn>
               <Btn onClick={() => { stop(); setPaused(false); setScreen("menu"); }}>Menu</Btn>
             </Overlay>
           )}
           {helpOpen && <Tutorial onClose={() => setHelpOpen(false)} />}
+          {controlsOpen && <ControlsMenu value={ctrl} onChange={saveCtrl} onClose={closeControls} />}
         </>
       )}
 
       <style>{FX_CSS}</style>
       <style>{TOUCH_CSS}</style>
+      <style>{PAD_CSS}</style>
       {screen === "splash" && <Splash onDone={() => setScreen("title")} />}
       {screen === "title" && <TitleMenu bg={bgCity} hasSave={slots.some(Boolean)} onNewGame={() => { setSlotMode("new"); setScreen("slots"); }} onContinue={() => { setSlotMode("continue"); setSlots(readSlots()); setScreen("slots"); }} onOptions={() => setScreen("options")} onCredits={() => setScreen("credits")} onHistory={() => setScreen("history")} />}
       {screen === "slots" && <SlotSelect slots={readSlots()} mode={slotMode} onSelect={selectSlot} onDelete={(id) => { deleteSlot(id); if (activeSlot === id) { activeSlotRef.current = null; setActiveSlot(null); } refreshSlots(); }} onBack={() => { refreshSlots(); setScreen("title"); }} />}
       {screen === "difficulty" && <DifficultySelect onConfirm={startJourney} onBack={() => setScreen("slots")} />}
       {screen === "history" && <History onBack={() => setScreen("title")} />}
-      {screen === "options" && <Options s={opts} set={saveOpts} onBack={() => setScreen("title")} />}
+      {screen === "options" && <Options s={opts} set={saveOpts} onControls={() => setScreen("controls")} onBack={() => setScreen("title")} />}
+      {screen === "controls" && <ControlsMenu value={ctrl} onChange={saveCtrl} onClose={backToOptions} />}
       {screen === "credits" && <Credits onBack={() => setScreen("title")} />}
       {screen === "story" && <Story onDone={() => start(0)} />}
       {screen === "cinematic" && <Cutscene scenes={INTRO_SCENES} onDone={finishCinematic} />}
@@ -380,7 +359,4 @@ function Overlay({ children, bg }: { children: React.ReactNode; bg?: string }) {
 }
 function Btn(p: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} className="min-w-64 border-2 border-primary bg-card px-5 py-2 font-pixel text-xs text-foreground transition hover:bg-primary hover:text-primary-foreground disabled:opacity-40 disabled:hover:bg-card disabled:hover:text-foreground" />;
-}
-function Pad(p: React.HTMLAttributes<HTMLButtonElement>) {
-  return <button {...p} className="pad h-14 w-14 touch-none rounded-full border-2 border-primary bg-card/70 font-pixel text-[10px]" />;
 }
