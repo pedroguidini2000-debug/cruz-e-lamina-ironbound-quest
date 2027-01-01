@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type Phaser from "phaser";
 import { LEVELS } from "./levels";
+import { installCathedral } from "./art/cathedral";
 
 // O Conselheiro: chefe do Ato II. Troca o visual e a IA do chefe só nesta cena.
 for (const l of LEVELS) if (l.act === 2 && l.boss) l.bossName = "O CONSELHEIRO";
@@ -83,28 +84,11 @@ function paintOutside(r: R) {
   arch(r, "#7a4a20", 110, 172, 20, 48);
 }
 
-function paintInside(r: R) {
-  r("#17121f", 0, 0, 480, 270);
-  for (let y = 8; y < GROUND; y += 14) for (let x = y % 28 ? 0 : 14; x < 480; x += 28) r("#221b2e", x, y, 26, 1);
-  for (const x of [46, 140, 340, 434]) {
-    arch(r, "#6a5a48", x, 36, 46, 134); arch(r, "#2f66c8", x, 41, 38, 126);
-    arch(r, "#c8323c", x, 70, 22, 80); r("#e2b444", x - 3, 84, 6, 44); r("#e2b444", x - 10, 96, 20, 6);
-    for (let y = 58; y < 166; y += 18) r("#1a1420", x - 19, y, 38, 1);
-  }
-  rose(r, 240, 66, 46);
-  arch(r, "#2a2238", 240, 120, 96, 116); r("#e2b444", 236, 138, 8, 76); r("#e2b444", 220, 154, 40, 8);
-  r("#e9e6dd", 206, 214, 68, 22); r("#a3161f", 232, 214, 16, 22);
-  for (const x of [0, 93, 188, 292, 387, 480]) {
-    r("#4a4058", x - 9, 0, 18, GROUND); r("#6a5e7c", x - 7, 0, 3, GROUND); r("#e2b444", x - 12, 40, 24, 4); r("#2a2238", x - 12, 226, 24, 10);
-  }
-}
-
 export function installConselheiro(scene: Phaser.Scene) {
   const s = scene as any;
   if (s.level?.act !== 2) return;
   bake(scene, "conselheiro", FW * 5, FH, (r) => { for (let f = 0; f < 5; f++) paintBoss(r, f); });
   bake(scene, "catedral_fora", 220, 220, paintOutside);
-  bake(scene, "catedral_dentro", 480, 270, paintInside);
   const tex = scene.textures.get("conselheiro");
   for (let f = 0; f < 5; f++) if (!tex.has(`f${f}`)) tex.add(`f${f}`, 0, f * FW, 0, FW, FH);
   const anims: Record<string, number[]> = { idle: [0, 1], walk: [0, 1], leap: [0], roar: [2], cast: [2], hurt: [3], death: [3, 4] };
@@ -149,7 +133,7 @@ export function installConselheiro(scene: Phaser.Scene) {
       b.st = { ...b.st, w: 22, h: 56 };
       b.x = left + 380; b.y = GROUND;
       facade.destroy();
-      scene.add.image(left, 0, "catedral_dentro").setOrigin(0).setDepth(-7);
+      installCathedral(scene, left);
       scene.cameras.main.fadeIn(1200, 0, 0, 0);
       bubble = scene.add.ellipse(0, 0, 54, 72, 0xfff2b0, 0.2).setStrokeStyle(2, 0xffd24a).setDepth(13).setVisible(false);
       set(b, "free", 2);
