@@ -14,6 +14,7 @@ import type { Difficulty } from "@/game/difficulty";
 import { Tutorial } from "@/components/Tutorial";
 import { LevelBadge, LevelUpBanner, XpBar, XpSummary } from "@/components/XpHud";
 import { AttributeScroll } from "@/components/AttributeScroll";
+import { AttributeButton, PointsAlert } from "@/components/AttributeButton";
 import { pendingPoints, spendPoint, type AttributeId, type Attributes } from "@/game/attributes";
 import { levelInfo } from "@/game/xp";
 import { ControlsMenu } from "@/components/ControlsMenu";
@@ -68,6 +69,7 @@ export default function Game() {
   activeSlotRef.current = activeSlot;
   const sceneRef = useRef<{ buy(id: string): boolean } | null>(null);
   const [scroll, setScroll] = useState(false);
+  const [gained, setGained] = useState<number | null>(null);
   const [levelUp, setLevelUp] = useState<number | null>(null);
   useEffect(() => { if (levelUp === null) return; const t = setTimeout(() => setLevelUp(null), 2400); return () => clearTimeout(t); }, [levelUp]);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(null), 2200); return () => clearTimeout(t); }, [toastMsg]);
@@ -160,26 +162,33 @@ export default function Game() {
   const unlockedRef = useRef(unlocked);
   unlockedRef.current = unlocked;
 
-  // attribute points: the scroll opens by itself, during the fight or on the screen after a stage
+  // attribute points wait until the player opens the scroll: it never pops up by itself
   const fight = () => game.current?.scene.getScene("game") as unknown as { canChooseAttribute?(): boolean; chooseAttribute?(id: AttributeId): boolean } | null | undefined;
   const saved = slots.find((s) => s?.id === activeSlot)?.progress;
-  const evolving = screen === "play" ? hud : screen === "complete" || screen === "victory" ? saved : null;
+  const evolving = screen === "play" ? hud : screen === "complete" || screen === "victory" || screen === "over" ? saved : null;
   const points = evolving ? pendingPoints(evolving.xp, evolving.attrs) : 0;
-  const busy = paused || shopOpen || helpOpen || controlsOpen || levelUp !== null;
   const clearInput = () => { for (const k in inputRef.current) inputRef.current[k] = false; };
   useEffect(() => { setScroll(false); }, [screen]);
+
+  // announces points earned during the fight, next to the button
+  const prevPoints = useRef<number | null>(null);
+  const playing = screen === "play" && hud !== null;
   useEffect(() => {
-    if (scroll || busy || points <= 0) return;
-    // a short breath after the "level up" banner before the fight freezes
-    const t = window.setTimeout(() => {
-      if (screen === "play") {
-        if (!fight()?.canChooseAttribute?.()) return; // stage ending or Malik down: it waits for the next screen
-        clearInput(); game.current?.scene.pause("game");
-      }
-      sound.scrollOpen(); setScroll(true);
-    }, 700);
-    return () => window.clearTimeout(t);
-  }, [screen, scroll, busy, points > 0]);
+    if (!playing) { prevPoints.current = null; setGained(null); return; }
+    if (prevPoints.current !== null && points > prevPoints.current) setGained(points - prevPoints.current);
+    prevPoints.current = points;
+  }, [playing, points]);
+  useEffect(() => { if (gained === null) return; const t = window.setTimeout(() => setGained(null), 3500); return () => window.clearTimeout(t); }, [gained]);
+
+  const openScroll = () => {
+    if (scroll || !evolving) return;
+    if (screen === "play") {
+      if (!fight()?.canChooseAttribute?.()) return; // stage ending or Malik down
+      clearInput();
+      if (!paused) game.current?.scene.pause("game");
+    }
+    setGained(null); sound.scrollOpen(); setScroll(true);
+  };
   const chooseAttribute = (id: AttributeId) => {
     sound.attributeUp();
     if (screen === "play") { fight()?.chooseAttribute?.(id); return; }
@@ -188,7 +197,8 @@ export default function Game() {
   };
   const closeScroll = () => {
     setScroll(false);
-    if (screen === "play") { clearInput(); game.current?.scene.resume("game"); }
+    // opened from the pause menu: the fight stays paused
+    if (screen === "play" && !paused) { clearInput(); game.current?.scene.resume("game"); }
   };
 
   useEffect(() => {
@@ -209,6 +219,8 @@ export default function Game() {
       if (controlsOpen || scroll) return; // the controls menu / the scroll is reading the keyboard
       if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (helpOpen) setHelpOpen(false); else if (shopOpen) closeShop(); else togglePause(); } return; }
       const k = actionFor(ctrl.keys, e.code);
+      // "I" opens the attributes, unless the player bound that key to an action
+      if (e.code === "KeyI" && !k) { if (v && !e.repeat && !shopOpen && !helpOpen) openScroll(); return; }
       if (screen === "play" && k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
     };
     const d = (e: KeyboardEvent) => set(e, true), u = (e: KeyboardEvent) => set(e, false);
@@ -287,6 +299,7 @@ export default function Game() {
                 <div className="font-pixel text-[10px] text-accent">🪙 {hud.coins} · 🧪 {hud.potions} <span className="text-muted-foreground">({keysText("potion", 1)})</span></div>
               </div>
               <div className="pointer-events-auto ml-auto flex gap-2">
+                <AttributeButton points={points} gained={gained} onClick={openScroll} />
                 <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={() => void goFullscreen(true)} aria-label="Tela cheia">⛶</button>
                 <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={togglePause}>II</button>
               </div>
@@ -325,10 +338,14 @@ export default function Game() {
             <Overlay>
               <h2 className="font-pixel text-2xl text-primary">PAUSA</h2>
               {hud && <XpSummary xp={hud.xp} attrs={hud.attrs} />}
-              <Btn onClick={togglePause}>Continuar</Btn>
-              <Btn onClick={() => setHelpOpen(true)}>Ver tutorial</Btn>
-              <Btn onClick={() => { for (const k in inputRef.current) inputRef.current[k] = false; setControlsOpen(true); }}>Controles</Btn>
-              <Btn onClick={() => { stop(); setPaused(false); setScreen("menu"); }}>Menu</Btn>
+              {/* two columns on short screens, so the five buttons fit a phone on its side */}
+              <div className="flex flex-col items-center gap-3 [@media(max-height:400px)]:grid [@media(max-height:400px)]:grid-cols-2 [@media(max-height:400px)]:gap-2">
+                <Btn onClick={togglePause}>Continuar</Btn>
+                <AttributesBtn points={points} onClick={openScroll} />
+                <Btn onClick={() => setHelpOpen(true)}>Ver tutorial</Btn>
+                <Btn onClick={() => { for (const k in inputRef.current) inputRef.current[k] = false; setControlsOpen(true); }}>Controles</Btn>
+                <Btn onClick={() => { stop(); setPaused(false); setScreen("menu"); }}>Menu</Btn>
+              </div>
             </Overlay>
           )}
           {helpOpen && <Tutorial onClose={() => setHelpOpen(false)} />}
@@ -371,6 +388,7 @@ export default function Game() {
           <h2 className="font-pixel text-2xl text-primary">{lvl === 2 ? "FIM DO ATO I" : "FASE CONCLUÍDA"}</h2>
           {lvl === 2 && <p className="max-w-md text-center text-sm">O Carrasco caiu. Mas a guerra segue até Acre... Começa o Ato II.</p>}
           <Btn onClick={() => start(lvl + 1)}>Próxima fase</Btn>
+          {evolving && <AttributesBtn points={points} onClick={openScroll} />}
           <Btn onClick={() => setScreen("menu")}>Menu</Btn>
         </Overlay>
       )}
@@ -378,6 +396,7 @@ export default function Game() {
         <Overlay>
           <h2 className="font-pixel text-2xl text-destructive">MALIK CAIU</h2>
           <Btn onClick={() => start(lvl)}>Tentar de novo</Btn>
+          {evolving && <AttributesBtn points={points} onClick={openScroll} />}
           <Btn onClick={() => setScreen("menu")}>Menu</Btn>
         </Overlay>
       )}
@@ -385,6 +404,7 @@ export default function Game() {
         <Overlay>
           <h2 className="text-center font-pixel text-2xl text-primary">O GRÃO-MESTRE CAIU</h2>
           <p className="max-w-md text-center text-sm">Acre arde, mas Malik sobrevive. A guerra entre a cruz e a espada está longe do fim...</p>
+          {evolving && <AttributesBtn points={points} onClick={openScroll} />}
           <Btn onClick={() => setScreen("menu")}>Menu</Btn>
         </Overlay>
       )}
@@ -409,4 +429,13 @@ function Overlay({ children, bg }: { children: React.ReactNode; bg?: string }) {
 }
 function Btn(p: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} className="min-w-64 border-2 border-primary bg-card px-5 py-2 font-pixel text-xs text-foreground transition hover:bg-primary hover:text-primary-foreground disabled:opacity-40 disabled:hover:bg-card disabled:hover:text-foreground" />;
+}
+/** Menu entry for the attribute scroll, with the hopping "!" while there are points to spend. */
+function AttributesBtn({ points, onClick }: { points: number; onClick(): void }) {
+  return (
+    <div className="relative">
+      <Btn onClick={(e) => { e.currentTarget.blur(); onClick(); }}>{points > 0 ? `Atributos (${points})` : "Atributos"}</Btn>
+      {points > 0 && <PointsAlert />}
+    </div>
+  );
 }

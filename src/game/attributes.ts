@@ -1,5 +1,5 @@
 /**
- * Attributes. Every 10 levels Malik earns one point to spend on the scroll.
+ * Attributes. Every 5 levels Malik earns one point to spend on the scroll.
  * The gains are small on purpose: they help, but never replace playing well.
  * Change the numbers here to tune them.
  */
@@ -9,7 +9,7 @@ export const ATTRIBUTE_IDS = ["vida", "forca", "defesa", "folego", "sabedoria", 
 export type AttributeId = (typeof ATTRIBUTE_IDS)[number];
 export type Attributes = Record<AttributeId, number>;
 
-export const LEVELS_PER_POINT = 10;
+export const LEVELS_PER_POINT = 5;
 /** No attribute can be raised more than this, so the points get spread around. */
 export const MAX_RANK = 5;
 
@@ -21,7 +21,7 @@ export const ATTRIBUTES: Record<AttributeId, { name: string; gain: string; total
   defesa: { name: "DEFESA", gain: `-${STEP.defesa}% de dano sofrido`, total: (r) => `-${r * STEP.defesa}% sofrido`, short: (r) => `Defesa +${r * STEP.defesa}%` },
   folego: { name: "FÔLEGO", gain: `energia volta ${STEP.folego}% mais rápido`, total: (r) => `+${r * STEP.folego}% de recarga`, short: (r) => `Fôlego +${r * STEP.folego}%` },
   sabedoria: { name: "SABEDORIA", gain: `+${STEP.sabedoria}% de XP ganho`, total: (r) => `+${r * STEP.sabedoria}% de XP`, short: (r) => `XP +${r * STEP.sabedoria}%` },
-  fortuna: { name: "FORTUNA", gain: `+${STEP.fortuna}% de chance de moeda extra`, total: (r) => `${r * STEP.fortuna}% de moeda extra`, short: (r) => `Moeda ${r * STEP.fortuna}%` },
+  fortuna: { name: "FORTUNA", gain: `+${STEP.fortuna}% de chance de moeda extra`, total: (r) => `+${r * STEP.fortuna}% de moeda`, short: (r) => `Moeda ${r * STEP.fortuna}%` },
 };
 
 export const noAttributes = (): Attributes => ({ vida: 0, forca: 0, defesa: 0, folego: 0, sabedoria: 0, fortuna: 0 });

@@ -7,18 +7,18 @@ import { coinChance, damageMult, maxHpWith, MAX_RANK, noAttributes, pendingPoint
 import { MAX_XP, xpForLevel } from "@/game/xp";
 
 describe("attributes", () => {
-  it("earns one point every 10 levels, up to nine", () => {
-    expect(pendingPoints(xpForLevel(10) - 1, noAttributes())).toBe(0);
-    expect(pendingPoints(xpForLevel(10), noAttributes())).toBe(1);
-    expect(pendingPoints(xpForLevel(27), noAttributes())).toBe(2);
-    expect(pendingPoints(MAX_XP, noAttributes())).toBe(9);
-    expect(pendingPoints(xpForLevel(27), { ...noAttributes(), forca: 2 })).toBe(0);
+  it("earns one point every 5 levels, up to nineteen", () => {
+    expect(pendingPoints(xpForLevel(5) - 1, noAttributes())).toBe(0);
+    expect(pendingPoints(xpForLevel(5), noAttributes())).toBe(1);
+    expect(pendingPoints(xpForLevel(27), noAttributes())).toBe(5);
+    expect(pendingPoints(MAX_XP, noAttributes())).toBe(19);
+    expect(pendingPoints(xpForLevel(27), { ...noAttributes(), forca: 2 })).toBe(3);
   });
 
   it("spends a point only when there is one and the attribute is not full", () => {
     const empty = noAttributes();
     expect(spendPoint(0, empty, "vida")).toBeNull();
-    expect(spendPoint(xpForLevel(10), empty, "vida")).toEqual({ ...empty, vida: 1 });
+    expect(spendPoint(xpForLevel(5), empty, "vida")).toEqual({ ...empty, vida: 1 });
     expect(empty.vida).toBe(0);
     expect(spendPoint(MAX_XP, { ...empty, vida: MAX_RANK }, "vida")).toBeNull();
   });
@@ -42,7 +42,7 @@ describe("attributes", () => {
     const hooks = { progress: vi.fn() };
     const scene = Object.create(GameScene.prototype) as GameScene;
     Object.assign(scene, { hooks, pushHud: vi.fn(), player: { hp: 60, max: 100 } });
-    Object.assign(progress, { xp: xpForLevel(10), maxHp: 100, attrs: noAttributes() });
+    Object.assign(progress, { xp: xpForLevel(5), maxHp: 100, attrs: noAttributes() });
     expect(scene.chooseAttribute("vida")).toBe(true);
     expect(scene.player.max).toBe(105);
     expect(scene.player.hp).toBe(65);
