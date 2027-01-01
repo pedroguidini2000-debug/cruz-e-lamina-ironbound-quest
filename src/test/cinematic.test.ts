@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advanceCinematic, INITIAL_CINEMATIC, skipCinematic } from "@/game/cinematic";
 import { createSlot, patchSlot, readSlot, writeSlot } from "@/game/saves";
+import { noAttributes } from "@/game/attributes";
 
 describe("cinematic progression", () => {
   it("reveals a partial dialogue before advancing it", () => {
@@ -28,6 +29,6 @@ describe("cinematic progression", () => {
     expect(readSlot(1)?.introCompleted).toBe(true);
     expect(readSlot(2)?.introCompleted).toBe(false);
     expect(readSlot(1)?.level).toBe(0);
-    expect(readSlot(1)?.progress).toEqual({ coins: 0, maxHp: 100, dmg: 1, potions: 0, xp: 0 });
+    expect(readSlot(1)?.progress).toEqual({ coins: 0, maxHp: 100, dmg: 1, potions: 0, xp: 0, attrs: noAttributes() });
   });
 });

@@ -13,12 +13,15 @@ import { DifficultySelect } from "@/components/DifficultySelect";
 import type { Difficulty } from "@/game/difficulty";
 import { Tutorial } from "@/components/Tutorial";
 import { LevelBadge, LevelUpBanner, XpBar, XpSummary } from "@/components/XpHud";
+import { AttributeScroll } from "@/components/AttributeScroll";
+import { pendingPoints, spendPoint, type AttributeId, type Attributes } from "@/game/attributes";
+import { levelInfo } from "@/game/xp";
 import { ControlsMenu } from "@/components/ControlsMenu";
 import { PAD_CSS, TouchPads } from "@/components/TouchPads";
 import { actionFor, controls, keysText, loadControls, saveControls, type Action, type Controls } from "@/game/controls";
 
 type Screen = "history" | "splash" | "title" | "slots" | "difficulty" | "options" | "controls" | "credits" | "story" | "cinematic" | "tutorial" | "menu" | "intro" | "play" | "complete" | "over" | "victory";
-type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; xp: number; prompt: string };
+type Hud = { hp: number; maxHp: number; en: number; combo: number; wave: string; boss: null | { hp: number; max: number }; coins: number; potions: number; xp: number; attrs: Attributes; prompt: string };
 type ShopItem = { id: string; name: string; desc: string; price: number };
 
 /** Phone layout. The buttons themselves live in TouchPads and can be rearranged by the player. */
@@ -64,6 +67,7 @@ export default function Game() {
   const activeSlotRef = useRef<SlotId | null>(null);
   activeSlotRef.current = activeSlot;
   const sceneRef = useRef<{ buy(id: string): boolean } | null>(null);
+  const [scroll, setScroll] = useState(false);
   const [levelUp, setLevelUp] = useState<number | null>(null);
   useEffect(() => { if (levelUp === null) return; const t = setTimeout(() => setLevelUp(null), 2400); return () => clearTimeout(t); }, [levelUp]);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(null), 2200); return () => clearTimeout(t); }, [toastMsg]);
@@ -156,8 +160,39 @@ export default function Game() {
   const unlockedRef = useRef(unlocked);
   unlockedRef.current = unlocked;
 
+  // attribute points: the scroll opens by itself, during the fight or on the screen after a stage
+  const fight = () => game.current?.scene.getScene("game") as unknown as { canChooseAttribute?(): boolean; chooseAttribute?(id: AttributeId): boolean } | null | undefined;
+  const saved = slots.find((s) => s?.id === activeSlot)?.progress;
+  const evolving = screen === "play" ? hud : screen === "complete" || screen === "victory" ? saved : null;
+  const points = evolving ? pendingPoints(evolving.xp, evolving.attrs) : 0;
+  const busy = paused || shopOpen || helpOpen || controlsOpen || levelUp !== null;
+  const clearInput = () => { for (const k in inputRef.current) inputRef.current[k] = false; };
+  useEffect(() => { setScroll(false); }, [screen]);
   useEffect(() => {
-    if (screen !== "play" || paused || shopOpen || !activeSlot) return;
+    if (scroll || busy || points <= 0) return;
+    // a short breath after the "level up" banner before the fight freezes
+    const t = window.setTimeout(() => {
+      if (screen === "play") {
+        if (!fight()?.canChooseAttribute?.()) return; // stage ending or Malik down: it waits for the next screen
+        clearInput(); game.current?.scene.pause("game");
+      }
+      sound.scrollOpen(); setScroll(true);
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [screen, scroll, busy, points > 0]);
+  const chooseAttribute = (id: AttributeId) => {
+    sound.attributeUp();
+    if (screen === "play") { fight()?.chooseAttribute?.(id); return; }
+    const attrs = saved && spendPoint(saved.xp, saved.attrs, id);
+    if (saved && attrs) patchActiveSlot({ progress: { ...saved, attrs }, lastPlayed: new Date().toISOString() });
+  };
+  const closeScroll = () => {
+    setScroll(false);
+    if (screen === "play") { clearInput(); game.current?.scene.resume("game"); }
+  };
+
+  useEffect(() => {
+    if (screen !== "play" || paused || shopOpen || scroll || !activeSlot) return;
     const id = activeSlot;
     const timer = window.setInterval(() => {
       const save = readSlot(id);
@@ -167,11 +202,11 @@ export default function Game() {
       writeSlot(save);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [screen, paused, shopOpen, activeSlot]);
+  }, [screen, paused, shopOpen, scroll, activeSlot]);
 
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
-      if (controlsOpen) return; // the controls menu is reading the keyboard
+      if (controlsOpen || scroll) return; // the controls menu / the scroll is reading the keyboard
       if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (helpOpen) setHelpOpen(false); else if (shopOpen) closeShop(); else togglePause(); } return; }
       const k = actionFor(ctrl.keys, e.code);
       if (screen === "play" && k && inputRef.current) { inputRef.current[k] = v; e.preventDefault(); }
@@ -271,7 +306,7 @@ export default function Game() {
             <div key={toastMsg.k} className="pointer-events-none absolute left-1/2 top-36 -translate-x-1/2 font-pixel text-sm text-primary [text-shadow:2px_2px_0_hsl(var(--background))]" style={{ animation: "fx-in .3s both" }}>{toastMsg.m}</div>
           )}
           {levelUp !== null && <LevelUpBanner key={levelUp} level={levelUp} />}
-          {!controlsOpen && <TouchPads layout={ctrl.touch} onPress={press} />}
+          {!controlsOpen && !scroll && <TouchPads layout={ctrl.touch} onPress={press} />}
           {shopOpen && (
             <Overlay>
               <h2 className="font-pixel text-xl text-primary">MERCADOR</h2>
@@ -289,7 +324,7 @@ export default function Game() {
           {paused && (
             <Overlay>
               <h2 className="font-pixel text-2xl text-primary">PAUSA</h2>
-              {hud && <XpSummary xp={hud.xp} />}
+              {hud && <XpSummary xp={hud.xp} attrs={hud.attrs} />}
               <Btn onClick={togglePause}>Continuar</Btn>
               <Btn onClick={() => setHelpOpen(true)}>Ver tutorial</Btn>
               <Btn onClick={() => { for (const k in inputRef.current) inputRef.current[k] = false; setControlsOpen(true); }}>Controles</Btn>
@@ -299,6 +334,11 @@ export default function Game() {
           {helpOpen && <Tutorial onClose={() => setHelpOpen(false)} />}
           {controlsOpen && <ControlsMenu value={ctrl} onChange={saveCtrl} onClose={closeControls} />}
         </>
+      )}
+
+      {scroll && evolving && (
+        <AttributeScroll level={levelInfo(evolving.xp).level} attrs={evolving.attrs} points={points}
+          onChoose={chooseAttribute} onClose={closeScroll} onRollUp={() => sound.scrollClose()} />
       )}
 
       <style>{FX_CSS}</style>
@@ -361,7 +401,7 @@ function Bar({ v, cls, tall }: { v: number; cls: string; tall?: boolean }) {
 }
 function Overlay({ children, bg }: { children: React.ReactNode; bg?: string }) {
   return (
-    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/80 p-6 backdrop-blur-[1px]"
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/80 p-6 backdrop-blur-[1px] [@media(max-height:400px)]:gap-2 [@media(max-height:400px)]:p-2"
       style={bg ? { backgroundImage: `linear-gradient(hsl(0 0% 0% / .55), hsl(0 0% 0% / .75)), url(${bg})`, backgroundSize: "cover", backgroundPosition: "center", imageRendering: "pixelated" } : undefined}>
       {children}
     </div>

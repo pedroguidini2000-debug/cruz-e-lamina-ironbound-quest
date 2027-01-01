@@ -1,4 +1,5 @@
 import { levelInfo, MAX_LEVEL } from "@/game/xp";
+import { ATTRIBUTE_IDS, ATTRIBUTES, LEVELS_PER_POINT, type Attributes } from "@/game/attributes";
 
 const CSS = `
 @keyframes xp-fill { from { width: 0 } }
@@ -33,18 +34,23 @@ export function LevelUpBanner({ level }: { level: number }) {
       <style>{CSS}</style>
       <p className="font-pixel text-[9px] text-foreground">{level === MAX_LEVEL ? "NÍVEL MÁXIMO!" : "SUBIU DE NÍVEL!"}</p>
       <p className="mt-2 font-pixel text-2xl text-primary">NÍVEL {level}</p>
+      {level % LEVELS_PER_POINT === 0 && <p className="mt-2 font-pixel text-[9px] text-accent">+1 PONTO DE ATRIBUTO</p>}
     </div>
   );
 }
 
 /** Level details shown on the pause screen. */
-export function XpSummary({ xp }: { xp: number }) {
+export function XpSummary({ xp, attrs }: { xp: number; attrs: Attributes }) {
   const { level, into, need } = levelInfo(xp);
+  const raised = ATTRIBUTE_IDS.filter((id) => attrs[id] > 0);
+  const nextPoint = (Math.floor(level / LEVELS_PER_POINT) + 1) * LEVELS_PER_POINT;
   return (
-    <div className="w-64 space-y-2 text-center">
+    <div className="w-[min(92vw,30rem)] space-y-1.5 text-center">
       <p className="font-pixel text-[10px] text-primary">NÍVEL {level}</p>
-      <XpBar xp={xp} />
+      <div className="mx-auto w-64"><XpBar xp={xp} /></div>
       <p className="text-xs text-muted-foreground">{need ? `${into} / ${need} XP para o nível ${level + 1}` : "Nível máximo alcançado"}</p>
+      {raised.length > 0 && <p className="text-[11px] leading-tight text-primary">{raised.map((id) => ATTRIBUTES[id].short(attrs[id])).join(" · ")}</p>}
+      {nextPoint <= MAX_LEVEL && <p className="text-[11px] text-muted-foreground">Próximo ponto de atributo: nível {nextPoint}</p>}
     </div>
   );
 }

@@ -38,7 +38,7 @@ export class Sound {
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.5 * this.sfxVol;
   }
 
-  private noise(dur: number, freq: number, q: number, vol: number, sweep = 1) {
+  private noise(dur: number, freq: number, q: number, vol: number, sweep = 1, when = 0) {
     const c = this.ctx;
     if (!c || !this.master) return;
     const len = Math.floor(c.sampleRate * dur);
@@ -50,12 +50,13 @@ export class Sound {
     const f = c.createBiquadFilter();
     f.type = "bandpass";
     f.Q.value = q;
-    f.frequency.setValueAtTime(freq, c.currentTime);
-    f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * sweep), c.currentTime + dur);
+    const t = c.currentTime + when;
+    f.frequency.setValueAtTime(freq, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(40, freq * sweep), t + dur);
     const g = c.createGain();
     g.gain.value = vol;
     src.connect(f).connect(g).connect(this.master);
-    src.start();
+    src.start(t);
   }
 
   private tone(freq: number, dur: number, type: OscillatorType, vol: number, slide = 1, when = 0) {
@@ -92,6 +93,17 @@ export class Sound {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, i === 3 ? 0.7 : 0.18, "triangle", 0.22, 1, 0.12 + i * 0.09));
     this.tone(261.63, 0.8, "sine", 0.14, 1, 0.39);
     this.tone(2093, 0.6, "sine", 0.05, 1, 0.39);
+  }
+  /** Parchment unrolling: a few dry rustles, then two soft notes. */
+  scrollOpen() {
+    [0, 0.2, 0.43, 0.7, 1].forEach((when, i) => this.noise(0.24, 2600 - i * 260, 0.7, 0.22, 0.55, when));
+    this.tone(392, 0.9, "sine", 0.1, 1, 1.15); this.tone(587.33, 0.9, "sine", 0.07, 1, 1.28);
+  }
+  scrollClose() { [0, 0.16, 0.34].forEach((when, i) => this.noise(0.18, 1500 + i * 350, 0.7, 0.2, 1.4, when)); }
+  /** A seal stamped on the parchment and a short bright chord. */
+  attributeUp() {
+    this.noise(0.09, 260, 1, 0.7, 0.5); this.tone(110, 0.18, "sine", 0.4, 0.6);
+    [659.25, 880, 1318.5].forEach((f, i) => this.tone(f, 0.45, "triangle", 0.14, 1, 0.08 + i * 0.07));
   }
   death() { this.tone(160, 0.5, "sawtooth", 0.25, 0.3); }
 

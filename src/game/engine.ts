@@ -2,7 +2,7 @@ import type { GameProgress } from "./saves";
 
 export const settings: { difficulty: Difficulty } = { difficulty: "normal" };
 /** Persistent progression: coins + merchant upgrades (saved in localStorage). */
-export const progress: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0, xp: 0 };
+export const progress: GameProgress = { coins: 0, maxHp: 100, dmg: 1, potions: 0, xp: 0, attrs: noAttributes() };
 const PKEY = "ecee-progress";
 export function loadProgress(saved?: GameProgress) {
   if (saved) { Object.assign(progress, saved); return; }
@@ -26,6 +26,7 @@ import { steerGrace, GRACE_TRACK_SECONDS, ANGEL_COOLDOWN, ANGEL_FIRE_TIMES, ANGE
 import { DIFFICULTY, type Difficulty } from "./difficulty";
 import { keysText } from "./controls";
 import { addXp, BOSS_XP, XP_REWARD } from "./xp";
+import { coinChance, damageMult, maxHpWith, noAttributes, regenMult, spendPoint, takenMult, xpMult, type AttributeId, type Attributes } from "./attributes";
 
 export const W = 480;
 export const H = 270;
@@ -46,6 +47,7 @@ export interface HudState {
   coins: number;
   potions: number;
   xp: number;
+  attrs: Attributes;
   prompt: string;
 }
 export interface Hooks {
@@ -250,7 +252,7 @@ export class GameScene extends Phaser.Scene {
 
     // --- player
     loadProgress(this.savedProgress);
-    this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: progress.maxHp, dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
+    this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: maxHpWith(progress.maxHp, progress.attrs), dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
     this.player.face = 1;
 
     this.cameras.main.setBounds(0, 0, L, H);
@@ -413,10 +415,10 @@ export class GameScene extends Phaser.Scene {
     const h: HudState = {
       hp: Math.max(0, Math.ceil(p.hp)), maxHp: p.max, en: Math.floor(this.energy), combo: this.combo, wave,
       boss: this.boss ? { hp: Math.max(0, Math.ceil(this.boss.hp)), max: this.boss.max } : null,
-      coins: 0, potions: 0, xp: progress.xp, prompt: "",
+      coins: 0, potions: 0, xp: progress.xp, attrs: progress.attrs, prompt: "",
     };
     h.coins = progress.coins; h.potions = progress.potions; h.prompt = this.prompt;
-    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}|${h.coins}|${h.potions}|${h.prompt}|${h.maxHp}|${h.xp}`;
+    const key = `${h.hp}|${h.en}|${h.combo}|${h.wave}|${h.boss?.hp}|${h.coins}|${h.potions}|${h.prompt}|${h.maxHp}|${h.xp}|${Object.values(h.attrs)}`;
     if (key !== this.hudKey) { this.hudKey = key; this.hooks.hud(h); }
   }
 
@@ -428,7 +430,7 @@ export class GameScene extends Phaser.Scene {
     p.spr.setAlpha(p.inv > 0 && p.state !== "dash" && Math.floor(p.inv * 20) % 2 ? 0.5 : 1);
     const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const free = p.state === "free" || p.state === "land";
-    this.energy = Math.min(100, this.energy + dt * 4);
+    this.energy = Math.min(100, this.energy + dt * 4 * regenMult(progress.attrs));
     // controller feel: a press just before you regain control still counts (buffers), and you can still jump a moment after leaving a ledge (coyote time)
     this.jumpBufT = this.pressed("jump") ? FEEL.jumpBuffer : Math.max(0, this.jumpBufT - dt);
     this.atkBufT = this.pressed("atk") ? FEEL.inputBuffer : Math.max(0, this.atkBufT - dt);
@@ -551,7 +553,7 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.enemies) {
       if (e.dead || p.hitSet.has(e) || !this.overlap(hb, this.hurtbox(e))) continue;
       p.hitSet.add(e);
-      this.damageEnemy(e, atk.dmg * progress.dmg, atk.knock, !!atk.heavy);
+      this.damageEnemy(e, atk.dmg * progress.dmg * damageMult(progress.attrs), atk.knock, !!atk.heavy);
     }
     for (const c of this.crates) {
       if (c.hp <= 0 || p.hitSet.has(c as never)) continue;
@@ -612,7 +614,8 @@ export class GameScene extends Phaser.Scene {
     this.play(e, "death", true); this.sfx.death();
     this.gainXp(e);
     if (e.kind === "boss") return this.bossDefeated(e);
-    this.dropCoins(e.x, e.y - 16, e.st.armor ? 5 : 2 + Math.floor(Math.random() * 2));
+    const extraCoin = Math.random() < coinChance(progress.attrs) ? 1 : 0;
+    this.dropCoins(e.x, e.y - 16, (e.st.armor ? 5 : 2 + Math.floor(Math.random() * 2)) + extraCoin);
     if (Math.random() < this.rules.healDrop) {
       const spr = this.add.image(e.x, e.y - 10, "orb").setDepth(11);
       this.orbs.push({ spr, x: e.x, y: e.y - 10, t: 0 });
@@ -624,7 +627,8 @@ export class GameScene extends Phaser.Scene {
 
   /** XP for a defeated enemy: a floating number, the bar and, when it fills, the level up. */
   gainXp(e: Fighter) {
-    const amount = e.kind === "boss" ? BOSS_XP[this.level.act] : XP_REWARD[e.kind as EnemyKind];
+    const base = e.kind === "boss" ? BOSS_XP[this.level.act] : XP_REWARD[e.kind as EnemyKind];
+    const amount = Math.round(base * xpMult(progress.attrs));
     const result = addXp(progress.xp, amount);
     if (!result.gained) return; // already at the top level
     progress.xp = result.xp;
@@ -647,10 +651,24 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(900, () => glow.destroy());
   }
 
+  /** The scroll can only open while the fight is still going. */
+  canChooseAttribute() { return !this.ended && !this.player.dead; }
+
+  chooseAttribute(id: AttributeId) {
+    const attrs = spendPoint(progress.xp, progress.attrs, id);
+    if (!attrs) return false;
+    const before = this.player.max;
+    progress.attrs = attrs;
+    this.player.max = maxHpWith(progress.maxHp, attrs);
+    this.player.hp += this.player.max - before; // new life arrives already filled
+    this.persistProgress(); this.pushHud();
+    return true;
+  }
+
   freeze(ms: number) { this.hitstop = ms; this.anims.pauseAll(); }
 
   damagePlayer(dmg: number, fromX: number, knock = 120, projectile = false) {
-    dmg *= this.rules.damage;
+    dmg *= this.rules.damage * takenMult(progress.attrs);
     const p = this.player;
     if (p.dead || p.inv > 0 || this.ended) return;
     if (!projectile && (p.dashInv ?? 0) > 0) return;
@@ -1148,7 +1166,7 @@ export class GameScene extends Phaser.Scene {
     if (!item || progress.coins < item.price) return false;
     progress.coins -= item.price;
     if (id === "potion") progress.potions++;
-    if (id === "vigor") { progress.maxHp += 20; this.player.max = progress.maxHp; this.player.hp += 20; }
+    if (id === "vigor") { progress.maxHp += 20; this.player.max = maxHpWith(progress.maxHp, progress.attrs); this.player.hp += 20; }
     if (id === "blade") progress.dmg = Math.round((progress.dmg + 0.15) * 100) / 100;
     this.persistProgress(); this.sfx.pickup(); this.pushHud();
     return true;
