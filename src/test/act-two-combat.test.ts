@@ -167,7 +167,7 @@ describe("Act II combat regressions", () => {
     const spr = { setAlpha: vi.fn(), anims: { timeScale: 1 } };
     Object.assign(scene.player, { state: "free", x: 147, y: 236, vx: 0, vy: 0, onGround: true, inv: 0, dead: false, spr });
     Object.assign(scene, { plats: [{ x: 100, y: 180, w: 90 }], ended: false, energy: 50, moveT: 0 });
-    expect(MALIK.anims["climb"]?.frames).toHaveLength(6);
+    expect(MALIK.anims["climb"]?.frames).toHaveLength(12);
 
     input.jump = true; scene.prev = { ...input, jump: false };
     scene.updatePlayer(0.1);

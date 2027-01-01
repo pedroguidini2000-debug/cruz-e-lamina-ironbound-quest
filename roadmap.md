@@ -22,3 +22,9 @@
 - [x] Destacar bustos fiéis centralizados sobre seus diálogos
 - [x] Separar trilha calma/dramática das cutscenes e acrescentar bips de fala
 - [x] Conferir introdução e retorno ao jogo em computador e celular
+
+## Refinamento do Conselheiro
+- [ ] Refinar porte, roupa, rosto e animações do Conselheiro
+- [ ] Refinar fachada e catedral sombria com cruz monumental e ambiente vivo
+- [ ] Refinar aviso, disparo e dissipação dos raios sem tempo parado
+- [ ] Conferir ataques e arena no jogo e nos testes

@@ -2,117 +2,58 @@
 import type Phaser from "phaser";
 import { LEVELS } from "./levels";
 import { installCathedral } from "./art/cathedral";
+import { PixelCanvas } from "./art/PixelCanvas";
+import { COUNSELLOR_W, COUNSELLOR_H, COUNSELLOR_FRAMES, paintCounsellor, paintCathedralFacade } from "./art/conselheiro";
 
 // O Conselheiro: chefe do Ato II. Troca o visual e a IA do chefe só nesta cena.
 for (const l of LEVELS) if (l.act === 2 && l.boss) l.bossName = "O CONSELHEIRO";
 
-const GROUND = 236, FW = 56, FH = 72;
-type R = (color: string, x: number, y: number, w: number, h: number) => void;
+const GROUND = 236, FW = COUNSELLOR_W, FH = COUNSELLOR_H;
 
-function bake(scene: Phaser.Scene, key: string, w: number, h: number, paint: (r: R) => void) {
+function bake(scene: Phaser.Scene, key: string, frames: number, paint: (frame: number) => PixelCanvas) {
   if (scene.textures.exists(key)) return;
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const ctx = c.getContext("2d")!;
-  paint((color, x, y, rw, rh) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), rw, rh); });
-  scene.textures.addCanvas(key, c);
-}
-
-/** Arco gótico pontudo, em degraus de pixel. */
-function arch(r: R, color: string, cx: number, y: number, w: number, h: number) {
-  for (let k = 0; k < h; k++) {
-    const half = Math.round((w / 2) * Math.min(1, Math.sqrt((k + 1) / (w * 0.7))));
-    r(color, cx - half, y + k, half * 2, 1);
-  }
-}
-function roof(r: R, color: string, cx: number, y: number, h: number, half: number) {
-  for (let k = 0; k < h; k++) { const w = Math.round((half * k) / h); r(color, cx - w, y + k, w * 2 + 1, 1); }
-}
-function rose(r: R, cx: number, cy: number, size: number) {
-  const glass = ["#c8323c", "#2f66c8", "#e2b444", "#3a9a6a"];
-  for (let y = -size; y <= size; y++) for (let x = -size; x <= size; x++) {
-    const d = Math.hypot(x, y);
-    if (d > size) continue;
-    const petal = Math.floor(((Math.atan2(y, x) + Math.PI) / (Math.PI * 2)) * 12);
-    const lead = d > size - 3 || Math.abs(d - size / 2) < 1.2;
-    r(lead ? "#1a1420" : d < size / 4 ? "#fff2b0" : glass[petal % 4]!, cx + x, cy + y, 1, 1);
-  }
-}
-
-function paintBoss(r: R, f: number) {
-  const o = f * FW, dy = f === 1 ? 1 : f === 3 ? 8 : 0;
-  const p: R = (c, x, y, w, h) => r(c, o + x, y, w, h);
-  if (f === 4) {
-    p("#e9e6dd", 6, 62, 42, 10); p("#a3161f", 6, 70, 42, 2); p("#e8c65a", 40, 57, 10, 7); p("#6e6e78", 36, 55, 16, 2);
-    return;
-  }
-  // argola santa de ferro: sai do pescoço e passa por cima da cabeça
-  for (let a = 0; a < 360; a += 5) {
-    const x = 25 + Math.cos((a * Math.PI) / 180) * 13, y = 19 + dy + Math.sin((a * Math.PI) / 180) * 13;
-    p("#4a4a54", x, y, 3, 3); p("#a8a8b4", x, y, 1, 1);
-  }
-  // manto branco, grosso e largo
-  for (let y = 30 + dy; y < FH; y++) {
-    const half = Math.min(21, 9 + Math.round((y - 30 - dy) * 0.34));
-    p("#e9e6dd", 25 - half, y, half * 2, 1);
-    p("#b9b4ab", 25 - half + 4, y, 3, 1); p("#b9b4ab", 25 + half - 8, y, 3, 1);
-    p("#a3161f", 25 - half, y, 2, 1); p("#a3161f", 25 + half - 2, y, 2, 1);
-  }
-  p("#a3161f", 5, 69, 40, 2);
-  p("#a3161f", 22, 31 + dy, 7, 24); p("#e2b444", 24, 36 + dy, 3, 11); p("#e2b444", 21, 39 + dy, 9, 3);
-  // cabeça: loiro de olhos azuis
-  p("#e8c65a", 19, 15 + dy, 13, 15); p("#f0c8a0", 21, 19 + dy, 10, 11); p("#fff0a8", 20, 15 + dy, 10, 3);
-  p("#2f7bff", 23, 23 + dy, 2, 2); p("#2f7bff", 28, 23 + dy, 2, 2);
-  // cetro grande com cruz
-  const top = f === 2 ? 4 : 14;
-  p("#c89a3a", 45, top, 3, 66 - top); p("#fff2b0", 45, top, 1, 66 - top);
-  p("#e2b444", 45, top - 4, 3, 12); p("#e2b444", 41, top - 1, 11, 3);
-  p("#e9e6dd", 34, f === 2 ? 30 : 39 + dy, 12, 6); p("#a3161f", 43, f === 2 ? 30 : 39 + dy, 2, 6); p("#f0c8a0", 45, f === 2 ? 31 : 40 + dy, 3, 4);
-}
-
-function paintOutside(r: R) {
-  for (const x of [34, 186]) {
-    r("#8d8378", x - 28, 62, 56, 158); r("#6f665e", x + 18, 62, 10, 158);
-    roof(r, "#3d4a6a", x, 14, 48, 31);
-    r("#e2b444", x - 1, 2, 3, 14); r("#e2b444", x - 5, 6, 11, 3);
-    for (const y of [80, 130]) { arch(r, "#1a1420", x, y, 18, 34); arch(r, "#e2b444", x, y + 4, 10, 28); }
-  }
-  r("#a59a8c", 62, 90, 96, 130); roof(r, "#a59a8c", 110, 50, 40, 48);
-  for (let y = 96; y < 220; y += 10) for (let x = 64 + (y % 20 ? 8 : 0); x < 150; x += 18) r("#8d8378", x, y, 10, 1);
-  rose(r, 110, 108, 22);
-  arch(r, "#6f665e", 110, 138, 58, 82); arch(r, "#e2b444", 110, 144, 48, 76); arch(r, "#1a0e14", 110, 148, 42, 72);
-  arch(r, "#7a4a20", 110, 172, 20, 48);
+  const first = paint(0), canvas = document.createElement("canvas");
+  canvas.width = first.w * frames; canvas.height = first.h;
+  const ctx = canvas.getContext("2d")!;
+  first.blitTo(ctx, 0, 0);
+  for (let f = 1; f < frames; f++) paint(f).blitTo(ctx, f * first.w, 0);
+  scene.textures.addCanvas(key, canvas);
 }
 
 export function installConselheiro(scene: Phaser.Scene) {
   const s = scene as any;
   if (s.level?.act !== 2) return;
-  bake(scene, "conselheiro", FW * 5, FH, (r) => { for (let f = 0; f < 5; f++) paintBoss(r, f); });
-  bake(scene, "catedral_fora", 220, 220, paintOutside);
+  bake(scene, "conselheiro", COUNSELLOR_FRAMES, paintCounsellor);
+  bake(scene, "catedral_fora", 1, paintCathedralFacade);
   const tex = scene.textures.get("conselheiro");
-  for (let f = 0; f < 5; f++) if (!tex.has(`f${f}`)) tex.add(`f${f}`, 0, f * FW, 0, FW, FH);
-  const anims: Record<string, number[]> = { idle: [0, 1], walk: [0, 1], leap: [0], roar: [2], cast: [2], hurt: [3], death: [3, 4] };
+  for (let f = 0; f < COUNSELLOR_FRAMES; f++) if (!tex.has(`f${f}`)) tex.add(`f${f}`, 0, f * FW, 0, FW, FH);
+  const anims: Record<string, number[]> = { idle: [0, 1, 2, 3], walk: [0, 1, 2, 3], leap: [4], roar: [4, 5, 6, 7], cast: [4, 5, 6, 7], hurt: [8, 9], death: [8, 9, 10, 11] };
   for (const [name, frames] of Object.entries(anims)) {
     const key = `conselheiro_${name}`;
-    if (!scene.anims.exists(key)) scene.anims.create({ key, frames: frames.map((f) => ({ key: "conselheiro", frame: `f${f}` })), frameRate: 3, repeat: name === "idle" || name === "walk" ? -1 : 0 });
+    if (!scene.anims.exists(key)) scene.anims.create({ key, frames: frames.map((f) => ({ key: "conselheiro", frame: `f${f}` })), frameRate: name === "idle" ? 5 : 8, repeat: name === "idle" || name === "walk" ? -1 : 0 });
   }
 
   const left = s.level.length - 480;
   const facade = scene.add.image(left + 40, GROUND, "catedral_fora").setOrigin(0.5, 1).setDepth(-5.5);
   const balls = [0, 1, 2].map(() => scene.add.image(0, 0, "grace").setDepth(16).setScale(1.2).setVisible(false));
   let boss: any = null, bubble: Phaser.GameObjects.Ellipse, shield = 0, turn = 0, count = 0;
-  let hazards: { x: number; dir: number; t: number; ray: boolean; hit: boolean; o: Phaser.GameObjects.Rectangle; core: Phaser.GameObjects.Rectangle }[] = [];
+  let pulseCathedral = () => {};
+  let hazards: { x: number; dir: number; t: number; ray: boolean; hit: boolean; fired: boolean; rune: Phaser.GameObjects.Graphics; bolt: Phaser.GameObjects.Graphics; o: Phaser.GameObjects.Rectangle; core: Phaser.GameObjects.Rectangle }[] = [];
   const set = (b: any, state: string, t: number) => {
     b.state = state; b.t = t; count = 0;
     s.play(b, state === "stun" ? "hurt" : state === "free" ? "idle" : "cast", true);
   };
-  const clear = () => { for (const h of hazards) { h.o.destroy(); h.core.destroy(); } hazards = []; };
+  const destroyHazard = (h: (typeof hazards)[number]) => { h.o.destroy(); h.core.destroy(); h.rune.destroy(); h.bolt.destroy(); };
+  const clear = () => { hazards.forEach(destroyHazard); hazards = []; };
   const addHazard = (x: number, dir: number, ray: boolean) => {
     const len = dir > 0 ? left + 480 - x : x - left;
     const make = (thick: number, color: number) => ray
       ? scene.add.rectangle(x, GROUND - 12, len, thick, color).setOrigin(dir > 0 ? 0 : 1, 0.5).setDepth(14)
       : scene.add.rectangle(x, GROUND / 2, thick, GROUND, color).setDepth(14);
-    hazards.push({ x, dir, ray, t: 0, hit: false, o: make(ray ? 18 : 28, 0xffc833), core: make(ray ? 8 : 12, 0xffffff).setVisible(false) });
+    const rune = scene.add.graphics().setDepth(14), bolt = scene.add.graphics().setDepth(16).setBlendMode("ADD");
+    hazards.push({ x, dir, ray, t: 0, hit: false, fired: false, rune, bolt,
+      o: make(ray ? 18 : 28, 0xe9b958).setBlendMode("ADD"),
+      core: make(ray ? 3 : 4, 0xfff9dc).setBlendMode("ADD").setVisible(false) });
     s.sfx.bell();
   };
 
@@ -133,7 +74,7 @@ export function installConselheiro(scene: Phaser.Scene) {
       b.st = { ...b.st, w: 22, h: 56 };
       b.x = left + 380; b.y = GROUND;
       facade.destroy();
-      installCathedral(scene, left);
+      pulseCathedral = installCathedral(scene, left);
       scene.cameras.main.fadeIn(1200, 0, 0, 0);
       bubble = scene.add.ellipse(0, 0, 54, 72, 0xfff2b0, 0.2).setStrokeStyle(2, 0xffd24a).setDepth(13).setVisible(false);
       set(b, "free", 2);
@@ -170,13 +111,45 @@ export function installConselheiro(scene: Phaser.Scene) {
     hazards = hazards.filter((h) => {
       h.t += dt;
       const live = h.t >= 0.9;
-      const thin = live ? 1 : 0.1;
-      h.o.setScale(h.ray ? 1 : thin, h.ray ? thin : 1).setAlpha(live ? 0.95 : 0.4 + 0.4 * Math.abs(Math.sin(h.t * 16)));
-      h.core.setVisible(live);
+      const fade = live ? Math.max(0, 1 - (h.t - 0.9) / 0.4) : 0;
+      h.rune.clear(); h.bolt.clear();
+      const cx = h.ray ? h.x + h.dir * 12 : h.x;
+      h.rune.lineStyle(1, 0xffd780, live ? fade : 0.35 + h.t * 0.55);
+      h.rune.strokeEllipse(cx, GROUND - 2, 36 + (1 - Math.min(1, h.t / 0.9)) * 20, 9);
+      h.rune.strokeEllipse(cx, GROUND - 2, 22, 5);
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + h.t * 2;
+        const rx = cx + Math.cos(a) * 18, ry = GROUND - 2 + Math.sin(a) * 4;
+        h.rune.lineBetween(rx - 2, ry - 2, rx + 2, ry + 2);
+      }
+      if (live && !h.fired) {
+        h.fired = true;
+        scene.cameras.main.flash(85, 255, 232, 178, false);
+        scene.cameras.main.shake(130, 0.003);
+        s.sfx.clang(); s.sfx.heavySwing();
+        s.sparks.explode(24, cx, GROUND - 4);
+        pulseCathedral();
+      }
+      const thin = live ? 0.8 + Math.sin(h.t * 65) * 0.15 : 0.035;
+      h.o.setScale(h.ray ? 1 : thin, h.ray ? thin : 1).setAlpha(live ? fade * 0.28 : 0.25);
+      h.core.setVisible(live).setAlpha(fade);
+      if (live) {
+        const length = h.ray ? (h.dir > 0 ? left + 480 - h.x : h.x - left) : GROUND;
+        for (const [width, color, alpha] of [[5, 0xe8a33e, 0.45], [2, 0xfff5cf, 1]] as const) {
+          h.bolt.lineStyle(width, color, fade * alpha);
+          h.bolt.beginPath(); h.bolt.moveTo(h.x, h.ray ? GROUND - 12 : 0);
+          for (let d = 8; d < length; d += 8) {
+            const zig = Math.sin(d * 3.7 + Math.floor(h.t * 30)) * 5;
+            h.bolt.lineTo(h.ray ? h.x + d * h.dir : h.x + zig, h.ray ? GROUND - 12 + zig : d);
+          }
+          h.bolt.lineTo(h.ray ? h.x + length * h.dir : h.x, h.ray ? GROUND - 12 : GROUND);
+          h.bolt.strokePath();
+        }
+      }
       const touching = h.ray ? p.y > GROUND - 14 && (p.x - h.x) * h.dir > 0 : Math.abs(p.x - h.x) < 18;
       if (live && !h.hit && touching) { h.hit = true; s.damagePlayer(18, h.x, 180, h.ray); }
       if (h.t < 1.3) return true;
-      h.o.destroy(); h.core.destroy(); return false;
+      destroyHazard(h); return false;
     });
     bubble.setVisible(shield > 0).setPosition(b.x, b.y - 32);
     const time = scene.time.now / 350;

@@ -3,8 +3,8 @@ import { PixelCanvas, darken, lighten, rng } from "./PixelCanvas";
 
 /** Interior da catedral (arena do Conselheiro): nave escura, cruz, vitrais, velas e lustres. */
 const W = 480, H = 236;
-const STONE = 0x252030, IRON = 0x3a3e48, GOLD = 0xc89a3a, WAX = 0xe8dcc0, WOOD = 0x3a2418, OUT = 0x0c0707;
-const GLASS = [0x8a2432, 0x23508c, 0xb0842c, 0x2a6a58];
+const STONE = 0x201f2d, IRON = 0x3a3e48, GOLD = 0xb09252, WAX = 0xe8dcc0, WOOD = 0x3a2418, OUT = 0x0c0707;
+const GLASS = [0x65283e, 0x293c65, 0x88703d, 0x344c52];
 const WINDOWS = [56, 132, 348, 424];
 const COLUMNS = [12, 94, 170, 310, 386, 468];
 const STANDS = [34, 118, 362, 446];
@@ -39,6 +39,7 @@ function paintWall() {
       c = a % 11 === 0 || b % 11 === 0 || x === w ? OUT : y < 84 ? lighten(pane, 0.25) : pane;
     });
     if (y < 48) c = darken(c, (48 - y) / 70);
+    if ((x * 13 + y * 7) % 89 === 0) c = darken(c, 0.15);
     pc.px(x, y, c);
   }
   // nervuras da abóbada
@@ -56,16 +57,25 @@ function paintWall() {
     pc.rect(cx - 12, 34, 24, 5, lighten(STONE, 0.32));
     pc.rect(cx - 10, 39, 20, 3, darken(STONE, 0.3));
     pc.rect(cx - 12, H - 12, 24, 12, lighten(STONE, 0.12));
+    for (let y = 45; y < H - 12; y += 28) pc.rect(cx - 8, y, 16, 1, 0x15141f);
+    pc.rect(cx - 4, 42, 2, H - 56, 0x4b4553);
+    pc.rect(cx + 5, 42, 2, H - 56, 0x15141f);
+  }
+  // Recessed ritual banners flank, but never obscure, the central cross.
+  for (const x of [184, 284]) {
+    pc.poly([[x, 57], [x + 12, 57], [x + 12, 164], [x + 6, 173], [x, 164]], 0x481c2d);
+    pc.rect(x + 2, 58, 1, 104, 0x743045); pc.rect(x + 9, 58, 2, 104, 0x281421);
+    pc.rect(x - 2, 55, 16, 2, GOLD); pc.rect(x + 5, 75, 2, 25, GOLD); pc.rect(x + 1, 81, 10, 2, GOLD);
   }
   // a grande cruz ao fundo
-  pc.rect(233, 54, 14, 144, WOOD);
-  pc.rect(210, 82, 60, 13, WOOD);
-  pc.rect(233, 54, 2, 144, GOLD);
-  pc.rect(210, 82, 60, 2, GOLD);
-  pc.rect(245, 54, 2, 144, darken(GOLD, 0.45));
-  pc.rect(210, 93, 60, 2, darken(GOLD, 0.45));
-  pc.disc(240, 88, 5, GOLD);
-  pc.disc(240, 88, 3, 0x8a2432);
+  pc.rect(229, 32, 24, 167, OUT); pc.rect(197, 71, 87, 22, OUT);
+  pc.rect(232, 34, 18, 164, WOOD); pc.rect(199, 74, 82, 16, WOOD);
+  pc.rect(232, 34, 3, 164, GOLD); pc.rect(199, 74, 82, 3, GOLD);
+  pc.rect(247, 35, 3, 163, darken(GOLD, 0.55)); pc.rect(200, 87, 81, 3, darken(GOLD, 0.55));
+  pc.rect(236, 35, 2, 161, 0x785632); pc.rect(202, 78, 76, 2, 0x785632);
+  for (let y = 40; y < 191; y += 13) pc.line(241, y, 244, y + 7, 1, 0x271b1a);
+  for (const [x, y] of [[240, 40], [205, 82], [274, 82], [240, 185]]) pc.disc(x!, y!, 1, 0xe3c681);
+  pc.disc(240, 82, 7, GOLD); pc.disc(240, 82, 5, 0x642637); pc.disc(238, 80, 2, 0xa65251);
   // altar
   pc.rect(194, 200, 92, 36, 0x39303e);
   pc.rect(190, 196, 100, 6, WAX);
@@ -79,6 +89,11 @@ function paintWall() {
     pc.rect(x - 5, 233, 12, 3, IRON);
     for (const d of [-8, 0, 8]) pc.rect(x + d, d ? 181 : 177, 3, d ? 9 : 13, WAX);
   }
+  // Carved altar panels and worn steps catch the candlelight.
+  for (const x of [202, 214, 264, 276]) {
+    pc.rect(x, 207, 5, 21, 0x211b2a); pc.rect(x, 207, 1, 21, 0x625260);
+  }
+  for (let i = 0; i < 3; i++) pc.rect(186 - i * 7, 230 + i * 2, 108 + i * 14, 2, i % 2 ? 0x28232f : 0x514653);
   return pc;
 }
 
@@ -103,7 +118,6 @@ function paintChandelier() {
 }
 
 export function installCathedral(scene: Phaser.Scene, left: number) {
-  const s = scene as unknown as { plats: { x: number; w: number }[] };
   const add = (key: string, pc: PixelCanvas) => {
     if (scene.textures.exists(key)) return key;
     const c = document.createElement("canvas");
@@ -119,9 +133,14 @@ export function installCathedral(scene: Phaser.Scene, left: number) {
     const key = img.texture?.key ?? "";
     if (img.x >= left - 40 && (key === "torch" || key === "glow" || key.startsWith("siege_") || key.startsWith("flags_"))) img.setVisible(false);
   }
-  s.plats = s.plats.filter((p) => p.x < left - 40 || p.w <= 20);
-
   scene.add.image(left, 0, add("cath_wall", paintWall())).setOrigin(0).setDepth(-5.7);
+  const floor = new PixelCanvas(W, 34);
+  for (let y = 0; y < 34; y++) for (let x = 0; x < W; x++) {
+    const seam = y % 9 === 0 || (x + Math.floor(y / 9) * 19) % 38 === 0;
+    floor.px(x, y, seam ? 0x151420 : (x * 17 + y * 11) % 37 === 0 ? 0x48404a : 0x302b38);
+  }
+  floor.rect(0, 0, W, 1, 0x7e6c67);
+  scene.add.image(left, H, add("cath_floor", floor)).setOrigin(0).setDepth(-1);
 
   const glow = (x: number, y: number, scale: number, alpha: number) => {
     const g = scene.add.image(x, y, "glow").setBlendMode("ADD").setDepth(-2).setScale(scale).setAlpha(alpha);
@@ -166,7 +185,15 @@ export function installCathedral(scene: Phaser.Scene, left: number) {
     glow(left + x, 176, 0.7, 0.22);
   }
   glow(left + 240, 184, 1.1, 0.2);
-  glow(left + 240, 96, 1.9, 0.22).setTint(0xffe2a0);
+  glow(left + 240, 82, 1.9, 0.16).setTint(0xffe2a0);
+  const crossLight = scene.add.image(left + 240, 82, "glow").setTint(0xffe5ac).setBlendMode("ADD").setDepth(-2).setScale(2.6).setAlpha(0);
+  // Slow incense drifting at the feet; never conceals combat silhouettes.
+  scene.add.particles(0, 0, "px", {
+    x: { min: left + 190, max: left + 290 }, y: 218,
+    speedX: { min: -5, max: 5 }, speedY: { min: -15, max: -8 },
+    lifespan: 2800, scale: { start: 1, end: 5 }, alpha: { start: 0.16, end: 0 },
+    tint: 0x9f96ab, frequency: 200,
+  }).setDepth(-1.5);
 
   // lustres balançando
   add("cath_chandelier", paintChandelier());
@@ -176,4 +203,9 @@ export function installCathedral(scene: Phaser.Scene, left: number) {
     const lamp = scene.add.container(left + x, -4, [light, scene.add.image(0, 0, "cath_chandelier").setOrigin(0.5, 0), ...candles]).setDepth(-3).setAngle(-5);
     scene.tweens.add({ targets: lamp, angle: 5, duration: 1900 + i * 300, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
   });
+  return () => {
+    scene.tweens.killTweensOf(crossLight);
+    crossLight.setAlpha(0.65);
+    scene.tweens.add({ targets: crossLight, alpha: 0, duration: 320, ease: "Quad.easeOut" });
+  };
 }

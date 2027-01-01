@@ -13,7 +13,7 @@ const leg = (ph: number, amp: number, knee: number): [number, number] => {
 };
 
 // Mesma quantidade de quadros e fps de antes, para não mexer nos tempos do jogo
-MALIK.anims.walk = {
+MALIK.anims["walk"] = {
   fps: 20, repeat: -1,
   frames: loop(16, (ph) => ({
     lean: 0.1, head: 0.03 * Math.cos(2 * ph),
@@ -26,7 +26,7 @@ MALIK.anims.walk = {
   })),
 };
 
-MALIK.anims.run = {
+MALIK.anims["run"] = {
   fps: 28, repeat: -1,
   frames: loop(16, (ph) => ({
     lean: 0.42 + 0.03 * Math.cos(2 * ph), head: 0.1,
@@ -39,7 +39,7 @@ MALIK.anims.run = {
   })),
 };
 
-MALIK.anims.jump = {
+MALIK.anims["jump"] = {
   fps: 12, repeat: -1,
   frames: loop(4, (ph) => ({
     lean: 0.18, head: -0.05,
@@ -49,7 +49,7 @@ MALIK.anims.jump = {
   })),
 };
 
-MALIK.anims.fall = {
+MALIK.anims["fall"] = {
   fps: 10, repeat: -1,
   frames: loop(4, (ph) => ({
     lean: 0.08, head: 0.08,
@@ -62,7 +62,7 @@ MALIK.anims.fall = {
 // agacha, dispara quase deitado e recupera a guarda (8 quadros a 40 fps, como antes)
 const dash = (lean: number, f: number, b: number, sx: number, sy: number, wpn: number): Pose =>
   pose({ lean, head: 0.2, legF: [f, f - 1.1], legB: [-b, -b - 0.2], armF: [-0.4, 0.1], armB: [1.3, 1.6], wpn, cape: 1, sx, sy });
-MALIK.anims.dash = {
+MALIK.anims["dash"] = {
   fps: 40,
   frames: [
     dash(0.45, 0.9, 0.5, 1.0, 0.92, 2.5),
@@ -77,7 +77,7 @@ MALIK.anims.dash = {
 };
 
 // escada: braços e pernas alternados, cimitarra abaixada atrás do corpo, sem atravessar a escada
-MALIK.anims.climb = {
+MALIK.anims["climb"] = {
   fps: 20, repeat: -1,
   frames: loop(12, (ph) => {
     const s = Math.sin(ph);
