@@ -116,7 +116,7 @@ export function AttributeScroll({ level, attrs, points, onChoose, onClose, onRol
     const key = (e: KeyboardEvent) => {
       if (e.code === "Escape" || e.code === "KeyI") { e.preventDefault(); if (!e.repeat) close(); return; }
       if (e.code === "Enter" || e.code === "NumpadEnter") {
-        if ((e.target as HTMLElement | null)?.dataset?.action === "close") return; // the focused button handles it
+        if ((e.target as HTMLElement | null)?.dataset?.["action"] === "close") return; // the focused button handles it
         e.preventDefault();
         if (!e.repeat) confirm();
         return;

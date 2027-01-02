@@ -4,9 +4,11 @@ import { LEVELS } from "@/game/levels";
 import { sound } from "@/game/audio";
 import { attachAtmosphere } from "@/game/art/atmosphere";
 import bgCity from "@/assets/bg-city.jpg";
-import { Splash, TitleMenu, Options, Credits, Story, WorldMap, History, SlotSelect, FX_CSS, type Settings } from "@/components/FrontScreens";
+import { Splash, TitleMenu, Options, Credits, Story, History, SlotSelect, FX_CSS, type Settings } from "@/components/FrontScreens";
 import portrait from "@/assets/malik-portrait.jpg";
 import { createSlot, DEFAULT_PROGRESS, deleteSlot, latestSlot, migrateLegacySlot, patchSlot, readSlot, readSlots, writeSlot, type GameProgress, type SaveSlot, type SlotId } from "@/game/saves";
+import { WorldAtlas } from "@/components/WorldAtlas";
+import { canCross, crossRegion, finishRegion, newWorld, regionLevel, revealRegion, type WorldProgress } from "@/game/world";
 import { Cutscene } from "@/components/Cutscene";
 import { INTRO_SCENES } from "@/game/intro-scenes";
 import { DifficultySelect } from "@/components/DifficultySelect";
@@ -47,6 +49,17 @@ export default function Game() {
     if (screen !== "cinematic") sound.startMusic();
   }, [screen]);
   const [lvl, setLvl] = useState(0);
+  const [world, setWorld] = useState<WorldProgress>(newWorld);
+  const [atlasOpen, setAtlasOpen] = useState(false);
+  const worldRef = useRef(world); worldRef.current = world;
+  const updateWorld = useCallback((change: (current: WorldProgress) => WorldProgress) => {
+    const id = activeSlotRef.current;
+    const current = (id ? readSlot(id)?.world : null) ?? worldRef.current;
+    const next = change(current);
+    worldRef.current = next; setWorld(next);
+    if (id) patchSlot(id, { world: next, lastPlayed: new Date().toISOString() });
+  }, []);
+  const acknowledgeReveal = useCallback((id: number) => updateWorld(current => revealRegion(current, id)), [updateWorld]);
   const [unlocked, setUnlocked] = useState(1);
   const [paused, setPaused] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -98,7 +111,8 @@ export default function Game() {
     activeSlotRef.current = save.id;
     setActiveSlot(save.id);
     setUnlocked(save.unlocked);
-    setLvl(save.level);
+    setWorld(save.world); worldRef.current = save.world;
+    setLvl(save.world.region);
   };
   const selectSlot = (id: SlotId) => {
     sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx);
@@ -130,19 +144,23 @@ export default function Game() {
       setShopItems(SHOP.map((i) => ({ ...i })));
       if (!alive || !host.current) return;
       inputRef.current = input as unknown as Record<string, boolean>;
-      const selectedLevel = LEVELS[lvl];
-      if (!selectedLevel) return;
+      const w = worldRef.current;
+      const selectedLevel = regionLevel(w.region, w.cleared.includes(w.region));
       settings.difficulty = (activeSlotRef.current ? readSlot(activeSlotRef.current)?.difficulty : undefined) ?? "normal";
       game.current = createGame(host.current, selectedLevel, {
         hud: (h) => setHud({ ...h, boss: h.boss ? { ...h.boss } : null }),
         complete: () => {
-          const next = lvl + 2;
-          const unlockedNext = Math.min(next, LEVELS.length);
-          if (next > unlockedRef.current) setUnlocked(unlockedNext);
-          patchActiveSlot({ unlocked: unlockedNext, level: Math.min(lvl + 1, LEVELS.length - 1), completed: lvl + 1 >= LEVELS.length, lastPlayed: new Date().toISOString() });
-          setTimeout(() => { stop(); setScreen(lvl + 1 >= LEVELS.length ? "victory" : "complete"); }, 1200);
+          updateWorld(current => finishRegion(current));
+          refreshSlots();
+          setToastMsg({ m: w.region === 2 ? "O CONSELHEIRO CAIU · PRIMEIRA PARTE CONCLUÍDA" : w.region === 0 ? "CARRASCO DERROTADO · CAMINHO PARA A FLORESTA ABERTO" : "CAMINHO PARA GAZA ABERTO", k: Date.now() });
         },
-        over: () => setTimeout(() => { stop(); setScreen("over"); }, 1200),
+        travel: (direction) => {
+          if (!canCross(worldRef.current, direction)) return;
+          updateWorld(current => crossRegion(current, direction));
+          setLvl(worldRef.current.region); setHud(null); setPaused(false); setAtlasOpen(false);
+        },
+        checkpoint: (x, y, hp) => updateWorld(current => ({ ...current, x, y, hp })),
+        over: () => setTimeout(() => { updateWorld(current => ({ ...current, x: 60, y: 236, hp: null })); stop(); setScreen("over"); }, 1200),
         shop: () => {
           const g = game.current; if (!g) return;
           sceneRef.current = g.scene.getScene("game") as unknown as { buy(id: string): boolean };
@@ -152,7 +170,7 @@ export default function Game() {
         toast: (m) => setToastMsg({ m, k: Date.now() }),
         levelUp: setLevelUp,
         progress: (progress: GameProgress) => patchActiveSlot({ progress, lastPlayed: new Date().toISOString() }),
-      }, sound, activeSlotRef.current ? readSlot(activeSlotRef.current)?.progress ?? { ...DEFAULT_PROGRESS } : { ...DEFAULT_PROGRESS });
+      }, sound, activeSlotRef.current ? readSlot(activeSlotRef.current)?.progress ?? { ...DEFAULT_PROGRESS } : { ...DEFAULT_PROGRESS }, { x: w.x, y: w.y, hp: w.hp, cleared: w.cleared.includes(w.region), back: w.region > 0 });
       // mist, torches, ash and vignette: plugs into the running scene without touching the engine
       if (game.current) attachAtmosphere(game.current, { theme: selectedLevel.skyline, length: selectedLevel.length, boss: !!selectedLevel.boss, W: 480, H: 270, ground: 236 });
     });
@@ -202,7 +220,7 @@ export default function Game() {
   };
 
   useEffect(() => {
-    if (screen !== "play" || paused || shopOpen || scroll || !activeSlot) return;
+    if (screen !== "play" || paused || shopOpen || scroll || atlasOpen || !activeSlot) return;
     const id = activeSlot;
     const timer = window.setInterval(() => {
       const save = readSlot(id);
@@ -212,10 +230,12 @@ export default function Game() {
       writeSlot(save);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [screen, paused, shopOpen, scroll, activeSlot]);
+  }, [screen, paused, shopOpen, scroll, atlasOpen, activeSlot]);
 
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
+      if (atlasOpen) { if (v && (e.code === "Escape" || e.code === "KeyM")) closeAtlas(); return; }
+      if (v && !e.repeat && e.code === "KeyM" && screen === "play" && !actionFor(ctrl.keys, e.code)) { openAtlas(); return; }
       if (controlsOpen || scroll) return; // the controls menu / the scroll is reading the keyboard
       if (e.code === "Escape" || e.code === "KeyP") { if (v && screen === "play") { if (helpOpen) setHelpOpen(false); else if (shopOpen) closeShop(); else togglePause(); } return; }
       const k = actionFor(ctrl.keys, e.code);
@@ -262,7 +282,7 @@ export default function Game() {
   const start = (i: number) => {
     sound.init(); sound.setMusic(opts.music); sound.setSfx(opts.sfx); sound.startMusic();
     patchActiveSlot({ level: i, lastPlayed: new Date().toISOString() });
-    setLvl(i); setPaused(false); setShopOpen(false); setHud(null); setScreen("intro");
+    setLvl(worldRef.current.region); setPaused(false); setShopOpen(false); setHud(null); setAtlasOpen(false); setScreen("play");
   };
   const finishCinematic = () => {
     patchActiveSlot({ introCompleted: true, level: 0, lastPlayed: new Date().toISOString() });
@@ -275,9 +295,17 @@ export default function Game() {
     autoFullscreen();
     setScreen("play");
   };
-  const level = LEVELS[lvl] ?? LEVELS[0];
+  const level = regionLevel(world.region, world.cleared.includes(world.region));
   if (!level) return null;
 
+  const openAtlas = () => {
+    if (shopOpen || scroll || controlsOpen || !hud || hud.hp <= 0) return;
+    clearInput(); game.current?.scene.pause("game"); setAtlasOpen(true);
+  };
+  const closeAtlas = () => {
+    setAtlasOpen(false); clearInput(); if (!paused) game.current?.scene.resume("game");
+  };
+  const leaveWorld = () => { stop(); setAtlasOpen(false); setPaused(false); setScreen("title"); };
   const press = (action: Action, down: boolean) => { if (inputRef.current) inputRef.current[action] = down; };
 
   return (
@@ -299,6 +327,7 @@ export default function Game() {
                 <div className="font-pixel text-[10px] text-accent">🪙 {hud.coins} · 🧪 {hud.potions} <span className="text-muted-foreground">({keysText("potion", 1)})</span></div>
               </div>
               <div className="pointer-events-auto ml-auto flex gap-2">
+                <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={openAtlas} aria-label="Mapa do mundo">Mapa</button>
                 <AttributeButton points={points} gained={gained} onClick={openScroll} />
                 <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={() => void goFullscreen(true)} aria-label="Tela cheia">⛶</button>
                 <button className="border-2 border-primary bg-card px-3 py-1 font-pixel text-xs" onClick={togglePause}>II</button>
@@ -319,7 +348,7 @@ export default function Game() {
             <div key={toastMsg.k} className="pointer-events-none absolute left-1/2 top-36 -translate-x-1/2 font-pixel text-sm text-primary [text-shadow:2px_2px_0_hsl(var(--background))]" style={{ animation: "fx-in .3s both" }}>{toastMsg.m}</div>
           )}
           {levelUp !== null && <LevelUpBanner key={levelUp} level={levelUp} />}
-          {!controlsOpen && !scroll && <TouchPads layout={ctrl.touch} onPress={press} />}
+          {!controlsOpen && !scroll && !atlasOpen && <TouchPads layout={ctrl.touch} onPress={press} />}
           {shopOpen && (
             <Overlay>
               <h2 className="font-pixel text-xl text-primary">MERCADOR</h2>
@@ -344,7 +373,8 @@ export default function Game() {
                 <AttributesBtn points={points} onClick={openScroll} />
                 <Btn onClick={() => setHelpOpen(true)}>Ver tutorial</Btn>
                 <Btn onClick={() => { for (const k in inputRef.current) inputRef.current[k] = false; setControlsOpen(true); }}>Controles</Btn>
-                <Btn onClick={() => { stop(); setPaused(false); setScreen("menu"); }}>Menu</Btn>
+                <Btn onClick={openAtlas}>Mapa do mundo</Btn>
+                <Btn onClick={leaveWorld}>Menu principal</Btn>
               </div>
             </Overlay>
           )}
@@ -372,7 +402,7 @@ export default function Game() {
       {screen === "story" && <Story onDone={() => start(0)} />}
       {screen === "cinematic" && <Cutscene scenes={INTRO_SCENES} onDone={finishCinematic} />}
       {screen === "tutorial" && <Tutorial onClose={finishTutorial} />}
-      {screen === "menu" && <WorldMap unlocked={unlocked} onPick={start} onBack={() => setScreen("title")} onStory={() => setScreen("story")} />}
+      {(screen === "menu" || atlasOpen) && <WorldAtlas world={world} onReveal={acknowledgeReveal} onClose={screen === "menu" ? () => start(world.region) : closeAtlas} onBack={leaveWorld} inGame={atlasOpen} />}
 
       {screen === "intro" && (
         <Overlay bg={level.bg}>

@@ -1,3 +1,4 @@
+import { newWorld, readWorld, type WorldProgress } from "./world";
 import { LEVELS } from "@/game/levels";
 import { MAX_XP } from "@/game/xp";
 import { noAttributes, readAttributes, type Attributes } from "@/game/attributes";
@@ -7,6 +8,7 @@ export const SLOT_IDS = [1, 2, 3] as const;
 export type SlotId = (typeof SLOT_IDS)[number];
 export type GameProgress = { coins: number; maxHp: number; dmg: number; potions: number; xp: number; attrs: Attributes };
 export type SaveSlot = {
+  world: WorldProgress;
   version: 1;
   id: SlotId;
   character: "Malik";
@@ -40,7 +42,7 @@ function legacyDifficulty(storage: Storage): Difficulty {
 export function createSlot(id: SlotId, now = new Date(), difficulty: Difficulty = "normal"): SaveSlot {
   const stamp = now.toISOString();
   return {
-    version: 1, id, character: "Malik", createdAt: stamp, lastPlayed: stamp,
+    world: newWorld(), version: 1, id, character: "Malik", createdAt: stamp, lastPlayed: stamp,
     playSeconds: 0, unlocked: 1, level: 0, completed: false, introCompleted: false, progress: { ...DEFAULT_PROGRESS }, difficulty,
   };
 }
@@ -53,6 +55,7 @@ export function readSlot(id: SlotId, storage: Storage = localStorage): SaveSlot 
     if (value.version !== 1 || value.character !== "Malik") return null;
     const p = value.progress ?? DEFAULT_PROGRESS;
     return {
+      world: readWorld(value.world, value.unlocked),
       version: 1, id, character: "Malik",
       createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date(0).toISOString(),
       lastPlayed: typeof value.lastPlayed === "string" ? value.lastPlayed : new Date(0).toISOString(),
@@ -125,6 +128,7 @@ export function migrateLegacySlot(storage: Storage = localStorage, now = new Dat
       attrs: noAttributes(),
     };
   } catch { /* A damaged legacy upgrade entry must not block the recovered level. */ }
+  save.world = readWorld(undefined, save.unlocked);
   writeSlot(save, storage);
 }
 

@@ -16,3 +16,5 @@
 - Keep each journey's unlocks, play time and merchant progression in its selected save slot; pass a slot snapshot into Phaser and write updates back through the save-slot module so parallel journeys never share upgrades.
 - Keep cutscene progression in a browser-safe pure module and render illustrated dialogue in React outside Phaser; this allows deterministic transition tests without touching combat. Store intro completion per slot, treating pre-cinematic saves as already introduced, to preserve existing journeys.
 - Keep prologue score selection and voice timbres in a pure module and use the shared Sound scheduler with stoppable music sources; this prevents combat music overlapping cutscenes or lingering after a scene change.
+
+- Keep world discovery, reveal acknowledgments, boss defeats and region checkpoints in each existing journey slot; use a pure world module for crossing rules so map animations cannot unlock unexplored territory.

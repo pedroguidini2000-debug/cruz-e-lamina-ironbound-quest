@@ -1,4 +1,5 @@
 import type { GameProgress } from "./saves";
+import type { WorldSceneOptions } from "./world";
 
 export const settings: { difficulty: Difficulty } = { difficulty: "normal" };
 /** Persistent progression: coins + merchant upgrades (saved in localStorage). */
@@ -58,6 +59,8 @@ export interface Hooks {
   toast(msg: string): void;
   progress?(value: GameProgress): void;
   levelUp?(level: number): void;
+  travel?(direction: -1 | 1): void;
+  checkpoint?(x: number, y: number, hp: number): void;
 }
 type Plat = { x: number; y: number; w: number };
 interface Crate { x: number; hp: number; img: Phaser.GameObjects.Image; plat: Plat }
@@ -176,10 +179,13 @@ export class GameScene extends Phaser.Scene {
   coinsFx: { spr: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; t: number }[] = [];
   skyline: Phaser.GameObjects.TileSprite[] = [];
   savedProgress: GameProgress | undefined;
+  worldOptions: WorldSceneOptions | undefined;
+  worldCleared = false;
+  checkpointT = 0;
 
-  constructor(level: LevelDef, hooks: Hooks, sfx: Sound, savedProgress?: GameProgress) {
+  constructor(level: LevelDef, hooks: Hooks, sfx: Sound, savedProgress?: GameProgress, worldOptions?: WorldSceneOptions) {
     super("game");
-    this.level = level; this.hooks = hooks; this.sfx = sfx; this.savedProgress = savedProgress;
+    this.level = level; this.hooks = hooks; this.sfx = sfx; this.savedProgress = savedProgress; this.worldOptions = worldOptions; this.worldCleared = worldOptions?.cleared ?? false;
   }
 
   preload() {
@@ -254,6 +260,11 @@ export class GameScene extends Phaser.Scene {
     loadProgress(this.savedProgress);
     this.player = this.makeFighter("player", DEFS["malik"]!, 60, { hp: maxHpWith(progress.maxHp, progress.attrs), dmg: 0, speed: 75, range: 0, cd: 0, w: 14, h: 40 });
     this.player.face = 1;
+    if (this.worldOptions) {
+      this.player.x = this.worldOptions.x; this.player.y = this.worldOptions.y;
+      if (this.worldOptions.hp !== null) this.player.hp = Math.min(this.player.max, Math.max(1, this.worldOptions.hp));
+      this.sync(this.player);
+    }
 
     this.cameras.main.setBounds(0, 0, L, H);
     this.cameras.main.startFollow(this.player.spr, true, 0.12, 0.12, 0, 30);
@@ -404,6 +415,20 @@ export class GameScene extends Phaser.Scene {
     this.skyline.forEach((t, i) => { t.tilePositionX = this.cameras.main.scrollX * (0.55 - i * 0.25); });
     this.updateWorld(dt);
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
+    if (this.worldOptions && !this.player.dead && !this.ended) {
+      const p = this.player;
+      const left = this.worldOptions.back && p.x < 65 && !this.arena;
+      const right = this.worldCleared && p.x > this.level.length - 85 && !this.arena;
+      if (left || right) {
+        this.prompt = right && this.level.act === 2 ? "Fim desta primeira parte · Abra o mapa" : `INTERAGIR (${keysText("interact", 1)}) · ${left ? "Voltar à região anterior" : "Atravessar para a próxima região"}`;
+        if (this.pressed("interact") && !(right && this.level.act === 2)) {
+          this.persistProgress(); this.hooks.checkpoint?.(p.x, p.y, p.hp);
+          this.ended = true; this.hooks.travel?.(left ? -1 : 1);
+        }
+      }
+      this.checkpointT += dt;
+      if (this.checkpointT >= 2) { this.checkpointT = 0; this.hooks.checkpoint?.(p.x, p.y, p.hp); }
+    }
     this.prev = { ...input };
     this.pushHud();
   }
@@ -983,7 +1008,10 @@ export class GameScene extends Phaser.Scene {
     const wavesDone = this.waveIdx >= this.level.waves.length && !this.arena;
     if (this.level.boss && wavesDone && !this.bossStarted && p.x >= L - W + 40) this.startBoss();
     this.goArrow.setVisible(!this.arena && !this.ended && !p.dead && (wavesDone ? !this.level.boss : true) && !this.bossStarted && (wavesDone || this.waveIdx > 0));
-    if (!this.level.boss && wavesDone && !this.ended && p.x >= L - 30) {
+    if (this.worldOptions && !this.level.boss && wavesDone && !this.worldCleared && p.x >= L - 85) {
+      this.worldCleared = true; this.hooks.complete();
+    }
+    if (!this.worldOptions && !this.level.boss && wavesDone && !this.ended && p.x >= L - 30) {
       this.ended = true;
       this.play(p, "victory", true);
       this.sfx.pickup();
@@ -1282,7 +1310,14 @@ export class GameScene extends Phaser.Scene {
       this.play(this.player, "victory", true);
       b.vx = 0;
     });
-    this.time.delayedCall(3200, () => this.hooks.complete());
+    this.time.delayedCall(3200, () => {
+      if (this.worldOptions) {
+        this.ended = false; this.worldCleared = true; this.arena = null; this.boss = null;
+        this.cameras.main.setBounds(0, 0, this.level.length, H);
+        this.player.state = "free"; this.play(this.player, "idle", true);
+      }
+      this.hooks.complete();
+    });
   }
 
   shockwave(x: number, dir: 1 | -1, speed: number, tint?: number) {
@@ -1459,7 +1494,7 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
-export function createGame(parent: HTMLElement, level: LevelDef, hooks: Hooks, sfx: Sound, savedProgress?: GameProgress) {
+export function createGame(parent: HTMLElement, level: LevelDef, hooks: Hooks, sfx: Sound, savedProgress?: GameProgress, worldOptions?: WorldSceneOptions) {
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -1468,7 +1503,7 @@ export function createGame(parent: HTMLElement, level: LevelDef, hooks: Hooks, s
     pixelArt: true,
     backgroundColor: "#0a0606",
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: new GameScene(level, hooks, sfx, savedProgress),
+    scene: new GameScene(level, hooks, sfx, savedProgress, worldOptions),
     audio: { noAudio: true },
     banner: false,
   });

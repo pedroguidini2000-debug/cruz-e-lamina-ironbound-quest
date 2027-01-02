@@ -28,3 +28,9 @@
 - [ ] Refinar fachada e catedral sombria com cruz monumental e ambiente vivo
 - [ ] Refinar aviso, disparo e dissipação dos raios sem tempo parado
 - [ ] Conferir ataques e arena no jogo e nos testes
+
+## Mundo aberto — primeira parte
+- [ ] Colocar o mapa do Pedro com nuvens e revelações por jornada
+- [ ] Conectar Antigo Vilarejo, Floresta de Ruínas e Deserto de Gaza com ida e volta
+- [ ] Preservar Carrasco e Conselheiro, progresso e jornadas antigas; parar antes da Montanha
+- [ ] Testar descoberta, passagens, salvamento e mapa em computador/celular
