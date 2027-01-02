@@ -3,7 +3,14 @@
 .world-atlas { font-family: "Jacquard 12", Georgia, serif; }
 .atlas-header h1 { font-family: "Jacquard 24", Georgia, serif; font-weight: 400; font-size: clamp(32px, 5vw, 54px); }
 .atlas-clouds { image-rendering: pixelated; }
+/* nomes sem fundo: o contorno escuro garante a leitura sem tampar o mapa */
+.atlas-name, .atlas-you {
+  background: none; border: 0; padding: 0; color: #fff1cf;
+  text-shadow: -1px -1px 0 #24150c, 1px -1px 0 #24150c, -1px 1px 0 #24150c, 1px 1px 0 #24150c, 0 2px 0 #24150c, 0 3px 5px #000a;
+}
 .atlas-name { font-size: clamp(14px, 2vw, 25px); }
+.atlas-marker.current .atlas-name { color: #ffd77a; }
+.atlas-marker.new-region { animation-delay: 1.5s; animation-duration: .8s; }
 .atlas-you { font-size: 14px; }
 .atlas-detail h2 { font-weight: 400; font-size: 32px; }
 .atlas-actions button { font-size: 19px; }
