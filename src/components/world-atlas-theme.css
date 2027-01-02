@@ -1,0 +1,15 @@
+@import url("https://fonts.googleapis.com/css2?family=Jacquard+12&family=Jacquard+24&display=swap");
+
+.world-atlas { font-family: "Jacquard 12", Georgia, serif; }
+.atlas-header h1 { font-family: "Jacquard 24", Georgia, serif; font-weight: 400; font-size: clamp(32px, 5vw, 54px); }
+.atlas-clouds { image-rendering: pixelated; }
+.atlas-name { font-size: clamp(14px, 2vw, 25px); }
+.atlas-you { font-size: 14px; }
+.atlas-detail h2 { font-weight: 400; font-size: 32px; }
+.atlas-actions button { font-size: 19px; }
+@media (max-width: 600px) {
+  .atlas-name { font-size: 13px; }
+  .atlas-you { font-size: 11px; }
+  .atlas-detail h2 { font-size: 25px; }
+  .atlas-actions button { font-size: 16px; }
+}

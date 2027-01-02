@@ -49,10 +49,14 @@ export function revealRegion(world: WorldProgress, region: number): WorldProgres
   if (!world.discovered.includes(region) || world.revealed.includes(region)) return world;
   return { ...world, revealed: [...world.revealed, region] };
 }
+// A guilhotina e o cepo do pátio de execução são montados sobre as plataformas do fim da fase do Carrasco.
+const inYard = (p: { x: number }) => p.x >= 2420;
 export function regionLevel(region: number, cleared = false): LevelDef {
   const base = LEVELS[region === 2 ? 5 : region === 1 ? 2 : 0]!;
   const name = REGIONS[region]?.name ?? REGIONS[0].name;
-  const l: LevelDef = { ...base, name, subtitle: region === 1 ? "Região de transição" : "Território da Nova Ordem", boss: region !== 1 && !cleared,
+  const platforms = region === 0 ? [...base.platforms, ...LEVELS[2]!.platforms.filter(inYard)]
+    : region === 1 ? base.platforms.filter(p => !inYard(p)) : base.platforms;
+  const l: LevelDef = { ...base, name, platforms, subtitle: region === 1 ? "Região de transição" : "Território da Nova Ordem", boss: region !== 1 && !cleared,
     waves: cleared ? [] : region === 1 ? base.waves.slice(0, 2) : base.waves,
     length: region === 0 ? 2900 : base.length,
     skyline: region === 0 ? "fortress" : base.skyline,
